@@ -1,0 +1,1 @@
+"""Tatoeba example-sentence queries."""
