@@ -1,0 +1,6 @@
+idea.md
+data/
+__pycache__/
+*.pyc
+.venv/
+
