@@ -1,0 +1,289 @@
+"use strict";
+
+const LONG_SENTENCE = 40;
+const GLOSS = /<b>([^<[]*)\[([^\]]*)\]<\/b>/g;
+
+const el = (id) => document.getElementById(id);
+let chosen = [];
+let sentence = null;
+let inputs = {};
+
+async function api(path, options) {
+  const response = await fetch(path, options);
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.detail || response.statusText);
+  return body;
+}
+
+const send = (path, value) => api(path, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(value),
+});
+
+function show(node, message) {
+  node.textContent = message || "";
+  node.hidden = !message;
+}
+
+function replace(list, children) {
+  list.replaceChildren(...children);
+}
+
+function empty(message) {
+  const item = document.createElement("li");
+  item.className = "empty";
+  item.textContent = message;
+  return item;
+}
+
+// The word.
+
+el("word-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const query = el("word").value.trim();
+  if (!query) return;
+  reset();
+  const senses = await api(`/api/lookup?q=${encodeURIComponent(query)}`);
+  el("step-senses").hidden = false;
+  replace(el("senses"), senses.length
+    ? senses.map((row, index) => senseRow(row, senses[index - 1]))
+    : [empty(`Nothing in JMdict is spelled ${query}.`)]);
+};
+
+function senseRow(row, previous) {
+  const item = document.createElement("li");
+  // Senses arrive grouped by entry; mark where one word ends and the next begins.
+  if (previous && previous.seq !== row.seq) item.classList.add("new-entry");
+  const written = document.createElement("b");
+  written.textContent = row.kanji || row.reading;
+  const reading = document.createElement("span");
+  reading.className = "reading";
+  reading.textContent = row.reading;
+  const pos = document.createElement("span");
+  pos.className = "pos";
+  pos.textContent = row.pos;
+  const gloss = document.createElement("div");
+  gloss.textContent = row.gloss;
+  item.append(written, reading, pos, gloss);
+  item.sense = row;
+  item.onclick = () => toggleSense(row);
+  return item;
+}
+
+// The meaning, one or several.
+
+async function toggleSense(row) {
+  // Senses of different entries are different words, so they never share a card.
+  if (chosen.length && chosen[0].seq !== row.seq) chosen = [];
+
+  const already = chosen.indexOf(row);
+  if (already === -1) chosen.push(row);
+  else chosen.splice(already, 1);
+
+  for (const node of el("senses").children) {
+    node.classList.toggle("chosen", chosen.includes(node.sense));
+  }
+
+  if (!chosen.length) {
+    el("step-sentences").hidden = el("step-review").hidden = true;
+    return;
+  }
+
+  el("step-sentences").hidden = false;
+  const word = chosen[0].kanji || chosen[0].reading;
+  if (el("sentence-query").value !== word) {
+    el("sentence-query").value = word;
+    await findSentences(word);
+    api(`/api/duplicates?q=${encodeURIComponent(word)}`).then((existing) =>
+      show(el("dupe"), existing.length ? `${word} already has a note.` : ""));
+  }
+  await buildFields();
+}
+
+// The example, or none.
+
+el("sentence-form").onsubmit = (event) => {
+  event.preventDefault();
+  findSentences(el("sentence-query").value.trim());
+};
+
+el("no-sentence").onclick = async () => {
+  sentence = null;
+  for (const item of el("sentences").children) item.classList.remove("chosen");
+  await buildFields();
+};
+
+async function findSentences(query) {
+  if (!query) return;
+  const found = await api(`/api/sentences?q=${encodeURIComponent(query)}`);
+  replace(el("sentences"), found.length
+    ? found.map(sentenceRow)
+    : [empty(`No Tatoeba sentence contains ${query}. The card can go without one.`)]);
+}
+
+function sentenceRow(row) {
+  const item = document.createElement("li");
+  const jp = document.createElement("div");
+  jp.lang = "ja";
+  jp.textContent = row.jp;
+  const en = document.createElement("div");
+  en.className = "en";
+  en.textContent = row.en;
+  item.append(jp, en);
+  item.onclick = async () => {
+    sentence = row;
+    for (const node of el("sentences").children) node.classList.toggle("chosen", node === item);
+    await buildFields();
+  };
+  return item;
+}
+
+// The card.
+
+async function buildFields() {
+  const built = await send("/api/fields", { senses: chosen, sentence });
+  el("step-review").hidden = false;
+  show(el("error"), "");
+
+  inputs = {};
+  replace(el("fields"), Object.entries(built).map(([name, value]) => {
+    const row = document.createElement("label");
+    const caption = document.createElement("span");
+    caption.textContent = name;
+    const box = document.createElement(value.length > 40 ? "textarea" : "input");
+    box.value = value;
+    box.lang = "ja";
+    if (name === "Reading") box.oninput = drawChips;
+    inputs[name] = box;
+    row.append(caption, box);
+    return row;
+  }));
+
+  drawChips();
+  warn();
+}
+
+function drawChips() {
+  const reading = inputs["Reading"];
+  const found = [...reading.value.matchAll(GLOSS)];
+  el("chips-row").hidden = !found.length;
+  replace(el("chips"), found.map((match) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.lang = "ja";
+    chip.textContent = `${match[1]}[${match[2]}]`;
+    chip.onclick = () => {
+      reading.value = reading.value.replace(match[0], match[1]);
+      drawChips();
+    };
+    return chip;
+  }));
+}
+
+function warn() {
+  const messages = [];
+  const written = chosen[0].kanji || chosen[0].reading;
+  if (!sentence) messages.push("No example sentence; those four fields stay empty.");
+  else {
+    if (!sentence.jp.includes(written)) messages.push(`The sentence does not contain ${written}.`);
+    if (sentence.jp.length > LONG_SENTENCE) messages.push("The sentence is long for a card.");
+  }
+  show(el("notes"), messages.join(" "));
+}
+
+el("submit").onclick = async () => {
+  const values = Object.fromEntries(
+    Object.entries(inputs).map(([name, box]) => [name, box.value.trim()]),
+  );
+  if (!el("deck").value) return show(el("error"), "Choose a deck.");
+
+  const deck = el("deck").value;
+  try {
+    const added = await send("/api/note", { deck, fields: values });
+    reset();
+    show(el("done"), `Added ${values["Vocabulary-Kanji"]} to ${deck}.`);
+    el("word").value = "";
+    el("word").focus();
+  } catch (failure) {
+    show(el("error"), failure.message);
+  }
+};
+
+function reset() {
+  chosen = [];
+  sentence = null;
+  inputs = {};
+  for (const id of ["step-senses", "step-sentences", "step-review"]) el(id).hidden = true;
+  for (const id of ["dupe", "notes", "error", "done"]) show(el(id), "");
+}
+
+// Preferences.
+
+el("known-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const word = el("known-word").value.trim();
+  if (!word) return;
+  drawKnown(await send("/api/known", { word }));
+  el("known-word").value = "";
+  if (chosen.length) await buildFields();
+};
+
+el("reading-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const word = el("reading-word").value.trim();
+  const kana = el("reading-kana").value.trim();
+  if (!word || !kana) return;
+  drawReadings(await send("/api/readings", { word, kana }));
+  el("reading-word").value = el("reading-kana").value = "";
+  if (chosen.length) await buildFields();
+};
+
+function tag(text, remove) {
+  const item = document.createElement("li");
+  item.lang = "ja";
+  item.textContent = text;
+  const drop = document.createElement("button");
+  drop.type = "button";
+  drop.textContent = "×";
+  drop.onclick = async () => {
+    await remove();
+    if (chosen.length) await buildFields();
+  };
+  item.append(drop);
+  return item;
+}
+
+function drawKnown(words) {
+  replace(el("known"), words.map((word) => tag(word, async () =>
+    drawKnown(await api(`/api/known/${encodeURIComponent(word)}`, { method: "DELETE" })))));
+}
+
+function drawReadings(readings) {
+  replace(el("readings"), Object.entries(readings).map(([word, kana]) =>
+    tag(`${word} → ${kana}`, async () =>
+      drawReadings(await api(`/api/readings/${encodeURIComponent(word)}`, { method: "DELETE" })))));
+}
+
+// Start.
+
+(async function start() {
+  try {
+    const health = await api("/api/health");
+    if (!health.anki) show(el("health"), health.detail);
+    else if (health.missing_fields.length) {
+      show(el("health"), `${health.model} is missing ${health.missing_fields.join(", ")}.`);
+    }
+
+    const decks = await api("/api/decks");
+    const last = localStorage.getItem("deck");
+    replace(el("deck"), decks.map((name) => new Option(name, name, false, name === last)));
+    el("deck").onchange = () => localStorage.setItem("deck", el("deck").value);
+
+    const saved = await api("/api/prefs");
+    drawKnown(saved.known);
+    drawReadings(saved.readings);
+  } catch (failure) {
+    show(el("health"), `${failure.message} — is Anki running?`);
+  }
+})();

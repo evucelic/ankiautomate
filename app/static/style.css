@@ -1,0 +1,192 @@
+:root {
+  --paper: #faf7f2;
+  --ink: #23201c;
+  --faint: #7d766c;
+  --rule: #ded7cb;
+  --accent: #1f3d6b;
+  --alarm: #8f2f1d;
+}
+
+body {
+  max-width: 42rem;
+  margin: 0 auto 5rem;
+  padding: 0 1.5rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1rem/1.55 system-ui, sans-serif;
+}
+
+[lang="ja"] {
+  font-family: "Yu Gothic", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+}
+
+header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 2rem 0 0.7rem;
+  border-bottom: 1px solid var(--ink);
+}
+
+h1 {
+  font-size: 1.4rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  margin: 0;
+}
+
+header label { color: var(--faint); font-size: 0.9rem; }
+
+h2 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin: 0 0 0.15rem;
+}
+
+section { margin-top: 2rem; }
+
+.hint {
+  color: var(--faint);
+  font-size: 0.88rem;
+  font-style: italic;
+  margin: 0 0 0.5rem;
+}
+
+input, textarea, select, button { font: inherit; color: inherit; }
+
+input, textarea, select {
+  background: #fff;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  padding: 0.3rem 0.45rem;
+}
+
+input:focus, textarea:focus, select:focus {
+  outline: 1px solid var(--accent);
+  border-color: var(--accent);
+}
+
+textarea { min-height: 3.2rem; resize: vertical; }
+
+form { display: flex; gap: 0.5rem; }
+form input { flex: 1; }
+
+button {
+  background: none;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  padding: 0.3rem 0.9rem;
+  color: var(--faint);
+  cursor: pointer;
+}
+
+button:hover { color: var(--ink); border-color: var(--faint); }
+
+#submit {
+  margin-top: 1.4rem;
+  border-color: var(--accent);
+  color: var(--accent);
+  padding: 0.45rem 1.6rem;
+}
+
+#submit:hover { background: var(--accent); color: var(--paper); }
+
+/* Pickers read as a list on a page, not as cards in a grid. */
+
+.picker {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+  max-height: 24rem;
+  overflow-y: auto;
+}
+
+.picker li {
+  padding: 0.45rem 0.7rem 0.55rem;
+  border-top: 1px solid var(--rule);
+  cursor: pointer;
+}
+
+.picker li:last-child { border-bottom: 1px solid var(--rule); }
+.picker li:hover { background: #f2ece1; }
+
+.picker .new-entry { border-top: 1px solid var(--ink); }
+
+.picker .chosen, .picker .chosen:hover {
+  background: #eee7da;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.picker .empty { color: var(--faint); font-style: italic; cursor: default; }
+.picker .empty:hover { background: none; }
+
+.picker b { font-size: 1.2rem; font-weight: 600; }
+.reading { margin-left: 0.55rem; color: var(--faint); }
+
+.pos, .en {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--faint);
+}
+
+.pos { font-style: italic; }
+.en { margin-top: 0.1rem; }
+
+/* The card itself. */
+
+#fields label { display: block; margin-top: 0.8rem; }
+
+#fields span {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--faint);
+}
+
+#fields input, #fields textarea {
+  display: block;
+  width: 100%;
+  margin-top: 0.1rem;
+}
+
+#chips-row { margin: 1rem 0 0; }
+#chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+#chips button { padding: 0.1rem 0.45rem; border-radius: 2px; color: var(--ink); }
+#chips button:hover { color: var(--alarm); border-color: var(--alarm); }
+
+/* Preferences. */
+
+.tags {
+  list-style: none;
+  padding: 0;
+  margin: 0.6rem 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.tags li {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  border-bottom: 1px solid var(--rule);
+  padding: 0 0.1rem;
+}
+
+.tags button { border: 0; padding: 0 0.15rem; }
+
+details { margin-top: 0.7rem; }
+summary { cursor: pointer; color: var(--faint); font-size: 0.92rem; }
+details form { margin-top: 0.6rem; }
+
+/* Notices. */
+
+.warn, .ok {
+  border-left: 2px solid var(--alarm);
+  padding: 0.35rem 0.75rem;
+  margin: 0.8rem 0;
+  font-size: 0.92rem;
+}
+
+.ok { border-color: var(--accent); }

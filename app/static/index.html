@@ -6,6 +6,73 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <p id="health" class="warn" hidden></p>
+
+  <header>
+    <h1>Card Creator</h1>
+    <label>Deck <select id="deck"></select></label>
+  </header>
+
+  <section>
+    <h2>Word</h2>
+    <form id="word-form">
+      <input id="word" lang="ja" autocomplete="off" placeholder="新聞" autofocus>
+      <button>Look up</button>
+    </form>
+  </section>
+
+  <section id="step-senses" hidden>
+    <h2>Meaning</h2>
+    <p class="hint">Pick one, or several to put them all on the card.</p>
+    <ol id="senses" class="picker"></ol>
+  </section>
+
+  <section id="step-sentences" hidden>
+    <h2>Example</h2>
+    <form id="sentence-form">
+      <input id="sentence-query" lang="ja" autocomplete="off">
+      <button>Search</button>
+      <button type="button" id="no-sentence">No example</button>
+    </form>
+    <p id="dupe" class="warn" hidden></p>
+    <ol id="sentences" class="picker"></ol>
+  </section>
+
+  <section id="step-review" hidden>
+    <h2>Card</h2>
+    <p id="notes" class="warn" hidden></p>
+    <div id="chips-row" hidden>
+      <p class="hint">Click a reading to drop it from this card.</p>
+      <div id="chips"></div>
+    </div>
+    <div id="fields"></div>
+    <p id="error" class="warn" hidden></p>
+    <button id="submit">Add to deck</button>
+  </section>
+
+  <p id="done" class="ok" hidden></p>
+
+  <section>
+    <h2>Preferences</h2>
+    <details>
+      <summary>Words never given furigana</summary>
+      <form id="known-form">
+        <input id="known-word" lang="ja" autocomplete="off" placeholder="彼女">
+        <button>Add</button>
+      </form>
+      <ul id="known" class="tags"></ul>
+    </details>
+    <details>
+      <summary>Reading corrections</summary>
+      <form id="reading-form">
+        <input id="reading-word" lang="ja" autocomplete="off" placeholder="市場">
+        <input id="reading-kana" lang="ja" autocomplete="off" placeholder="いちば">
+        <button>Add</button>
+      </form>
+      <ul id="readings" class="tags"></ul>
+    </details>
+  </section>
+
   <script src="app.js"></script>
 </body>
 </html>
