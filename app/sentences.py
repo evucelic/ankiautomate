@@ -14,6 +14,14 @@ def anchors(lengths):
     return [lengths[len(lengths) * quarter // 4] for quarter in (1, 2, 3)]
 
 
+def trim(rows):
+    """Without the shortest and longest tenth."""
+    lengths = sorted(len(row["jp"]) for row in rows)
+    cut = len(lengths) // 10
+    low, high = lengths[cut], lengths[-1 - cut]
+    return [row for row in rows if low <= len(row["jp"]) <= high]
+
+
 def spread(rows, mark):
     """Nearest to `mark` first, with varying lengths."""
     lengths = {}
@@ -22,10 +30,12 @@ def spread(rows, mark):
     return [row for cycle in zip_longest(*lengths.values()) for row in cycle if row]
 
 
-def search(word, limit=30):
+def search(word, limit=40):
     rows = DB.execute(QUERY, {"word": word}).fetchall()
     if not rows:
         return []
+    if len(rows) > limit:
+        rows = trim(rows)
 
     marks = anchors(sorted(len(row["jp"]) for row in rows))
     groups = [[], [], []]
@@ -35,4 +45,5 @@ def search(word, limit=30):
 
     ordered = [spread(group, mark) for group, mark in zip(groups, marks)]
     mixed = (row for cycle in zip_longest(*ordered) for row in cycle if row)
-    return [dict(row) for row in islice(mixed, limit)]
+    chosen = sorted(islice(mixed, limit), key=lambda row: (len(row["jp"]), row["jp"]))
+    return [dict(row) for row in chosen]

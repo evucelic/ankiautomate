@@ -18,6 +18,7 @@ FIELDS = (
     "Sentence-English",
 )
 MODEL_QUERY = f'note:"{MODEL}"'
+SENTENCE_FIELDS = ("Expression", "Reading", "Sentence-Kana", "Sentence-English")
 
 
 def call(action, **params):
@@ -51,7 +52,19 @@ def next_index():
     return max((int(value) for value in used if value.isdigit()), default=0) + 1
 
 
+def missing(fields):
+    return [
+        name
+        for name, value in fields.items()
+        if not value.strip() and name not in SENTENCE_FIELDS
+    ]
+
+
 def add_note(deck, fields):
+    blank = missing(fields)
+    if blank:
+        raise RuntimeError(f"empty fields: {', '.join(blank)}")
+
     note = {
         "deckName": deck,
         "modelName": MODEL,
