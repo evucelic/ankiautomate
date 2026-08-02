@@ -3,7 +3,7 @@
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app import anki, fields, prefs
+from app import anki, fields, prefs, sentences
 
 app = FastAPI()
 
@@ -19,6 +19,11 @@ def health():
 @app.get("/api/decks")
 def decks():
     return anki.decks()
+
+
+@app.get("/api/sentences")
+def find_sentences(q: str):
+    return sentences.search(q)
 
 
 @app.post("/api/fields")
