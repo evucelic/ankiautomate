@@ -34,20 +34,32 @@ def test_quartiles_of_the_matching_lengths():
     assert sentences.anchors(sorted(SPREAD_OF_LENGTHS)) == [12, 18, 22]
 
 
-def test_first_three_are_short_medium_and_long():
-    assert lengths_of()[:3] == [12, 18, 22]
+def test_shown_shortest_first():
+    assert lengths_of() == sorted(SPREAD_OF_LENGTHS)
 
 
-def test_the_list_keeps_alternating():
-    assert lengths_of() == [12, 18, 22, 10, 16, 24, 14, 20, 30, 8]
+def test_a_short_a_middling_and_a_long_are_chosen_first():
+    # Ten will not fit in three, so 8 and 30 are trimmed and the quartiles of
+    # what is left — 14, 18, 22 — are what survives.
+    assert lengths_of(limit=3) == [14, 18, 22]
 
 
-def test_the_outlier_sinks():
-    assert lengths_of()[-1] == 8
+def test_the_next_three_widen_the_spread():
+    assert lengths_of(limit=6) == [12, 14, 18, 20, 22, 24]
+
+
+def test_everything_is_shown_when_it_fits():
+    assert len(lengths_of(limit=40)) == len(SPREAD_OF_LENGTHS)
+
+
+def test_the_extremes_go_when_there_is_more_than_room(monkeypatch):
+    use_rows(monkeypatch, [(sentence(n), "en") for n in range(1, 13)])
+    shown = lengths_of(limit=5)
+    assert 1 not in shown and 12 not in shown
 
 
 def test_translation_comes_along():
-    assert sentences.search("本")[0]["en"] == "12 characters"
+    assert sentences.search("本")[0]["en"] == "8 characters"
 
 
 def test_limit():
@@ -62,8 +74,8 @@ def test_percent_is_literal():
     assert sentences.search("%") == []
 
 
-def test_repeats_a_length_only_once_others_are_offered(monkeypatch):
+def test_a_length_repeats_only_once_others_are_offered(monkeypatch):
     # Four sentences of one length, one a character short of it.
     use_rows(monkeypatch, [(sentence(18) + str(i), "en") for i in range(4)]
              + [(sentence(18), "en")])
-    assert lengths_of() == [19, 18, 19, 19, 19]
+    assert lengths_of(limit=2) == [18, 19]

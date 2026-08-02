@@ -14,6 +14,14 @@ def anchors(lengths):
     return [lengths[len(lengths) * quarter // 4] for quarter in (1, 2, 3)]
 
 
+def trim(rows):
+    """Drop the shortest and longest tenth, whose lengths make poor cards."""
+    lengths = sorted(len(row["jp"]) for row in rows)
+    cut = len(lengths) // 10
+    low, high = lengths[cut], lengths[-1 - cut]
+    return [row for row in rows if low <= len(row["jp"]) <= high]
+
+
 def spread(rows, mark):
     """`rows` nearest `mark` first, cycling through lengths so they keep varying."""
     lengths = {}
@@ -22,20 +30,26 @@ def spread(rows, mark):
     return [row for cycle in zip_longest(*lengths.values()) for row in cycle if row]
 
 
-def search(word, limit=30):
-    """Sentences containing `word`, cycling through short, middling and long.
+def search(word, limit=40):
+    """Sentences containing `word`, a spread of lengths, shown shortest first.
 
-    The three lengths offered are the quartiles of the matching sentences
-    themselves, so the list spans whatever range the word actually occurs in
-    rather than a fixed idea of card length. Each sentence goes to its nearest
-    quartile and the three groups are read round-robin, so the first three
-    results are a short, a middling and a long one.
+    Which sentences make the list and how they are shown are separate. To choose
+    them, the quartiles of the matching lengths become three marks, each sentence
+    joins its nearest, and the groups are read round-robin so the selection spans
+    whatever range the word occurs in. The list is then sorted by length, which
+    is the order it is easiest to read.
+
+    When there is more to show than room for it, the shortest and longest tenth
+    go first: without that the round-robin runs out of sensible lengths and
+    starts offering three-character fragments.
 
     `word` matches as written, so 預ける finds neither 預けた nor 預けます.
     """
     rows = DB.execute(QUERY, {"word": word}).fetchall()
     if not rows:
         return []
+    if len(rows) > limit:
+        rows = trim(rows)
 
     marks = anchors(sorted(len(row["jp"]) for row in rows))
     groups = [[], [], []]
@@ -45,4 +59,5 @@ def search(word, limit=30):
 
     ordered = [spread(group, mark) for group, mark in zip(groups, marks)]
     mixed = (row for cycle in zip_longest(*ordered) for row in cycle if row)
-    return [dict(row) for row in islice(mixed, limit)]
+    chosen = sorted(islice(mixed, limit), key=lambda row: (len(row["jp"]), row["jp"]))
+    return [dict(row) for row in chosen]

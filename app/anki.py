@@ -20,6 +20,8 @@ FIELDS = (
     "Sentence-English",
 )
 MODEL_QUERY = f'note:"{MODEL}"'
+# A card may be made from the dictionary alone, so these four may come in empty.
+SENTENCE_FIELDS = ("Expression", "Reading", "Sentence-Kana", "Sentence-English")
 
 
 def call(action, **params):
@@ -56,12 +58,27 @@ def next_index():
     return max((int(value) for value in used if value.isdigit()), default=0) + 1
 
 
+def missing(fields):
+    """Fields left blank that may not be. A card without an example is allowed."""
+    return [
+        name
+        for name, value in fields.items()
+        if not value.strip() and name not in SENTENCE_FIELDS
+    ]
+
+
 def add_note(deck, fields):
     """Add the nine content `fields` to `deck` under an allocated index.
 
     Anki reads a note whose first field is blank as empty and refuses it, and the
     first field here is the index, so `add_note` fills it rather than the caller.
+    It judges emptiness by that field alone, so a card missing any of the others
+    is added without complaint; the check below is the one that catches those.
     """
+    blank = missing(fields)
+    if blank:
+        raise RuntimeError(f"empty fields: {', '.join(blank)}")
+
     note = {
         "deckName": deck,
         "modelName": MODEL,

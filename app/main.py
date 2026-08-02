@@ -1,9 +1,12 @@
 """FastAPI app: API routes and the static page."""
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 
 from app import anki, fields, prefs, sentences
+# Imported as a function: `dict` as a module name would shadow the builtin that
+# every request body below is annotated with.
+from app.dict import lookup
 
 app = FastAPI()
 
@@ -21,14 +24,34 @@ def decks():
     return anki.decks()
 
 
+@app.get("/api/lookup")
+def look_up(q: str):
+    return lookup(q)
+
+
 @app.get("/api/sentences")
 def find_sentences(q: str):
     return sentences.search(q)
 
 
+@app.get("/api/duplicates")
+def find_duplicates(q: str):
+    return anki.duplicates(q)
+
+
 @app.post("/api/fields")
 def build_fields(body: dict):
-    return fields.build(body["sense"], body["sentence"], prefs.known(), prefs.readings())
+    return fields.build(
+        body["senses"], body.get("sentence"), prefs.known(), prefs.readings()
+    )
+
+
+@app.post("/api/note")
+def add_note(body: dict):
+    try:
+        return {"id": anki.add_note(body["deck"], body["fields"])}
+    except RuntimeError as e:
+        raise HTTPException(400, str(e)) from e
 
 
 @app.get("/api/prefs")
