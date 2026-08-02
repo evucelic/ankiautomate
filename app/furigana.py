@@ -14,10 +14,12 @@ KANJI = re.compile(f"[{IDEOGRAPHS}]+")
 RUNS = re.compile(f"[{IDEOGRAPHS}]+|[^{IDEOGRAPHS}]+")
 
 def tokens(text, overrides=None):
-    """Each token as (surface, katakana reading, dictionary form), longest units first.
+    """Each token as (surface, reading, dictionary form), longest units first.
 
     `overrides` replaces the tokenizer's reading, keyed by either form, which is
-    how a reading the user has corrected reaches the output.
+    how a reading the user has corrected reaches the output. The tokenizer
+    answers in katakana and an override may be written in either script; both
+    reach the fields as hiragana.
     """
     overrides = overrides or {}
     out = []

@@ -67,14 +67,16 @@ def test_known_matches_the_dictionary_form():
     assert sentence_markup("彼は行った。", known={"行く"}) == "<b>彼[かれ]</b>は行った。"
 
 
-def test_override_replaces_the_tokenizer_reading():
-    assert sentence_markup("市場へ行く。", overrides={"市場": "イチバ"}).startswith(
+@pytest.mark.parametrize("written", ["いちば", "イチバ"])
+def test_override_replaces_the_tokenizer_reading(written):
+    assert sentence_markup("市場へ行く。", overrides={"市場": written}).startswith(
         "<b>市場[いちば]</b>"
     )
 
 
-def test_override_reaches_sentence_kana():
-    assert sentence_kana("市場へ行く。", overrides={"市場": "イチバ"}) == "いちばへいく。"
+@pytest.mark.parametrize("written", ["いちば", "イチバ"])
+def test_override_reaches_sentence_kana(written):
+    assert sentence_kana("市場へ行く。", overrides={"市場": written}) == "いちばへいく。"
 
 
 def test_sentence_kana():
