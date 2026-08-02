@@ -10,3 +10,6 @@ dependencies = [
     "unidic-lite",
     "playwright",
 ]
+
+[tool.setuptools]
+packages = ["app"]

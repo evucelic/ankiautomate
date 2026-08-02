@@ -1,4 +1,4 @@
-"""FastAPI app: routes wiring anki, dict, sentences, furigana."""
+"""FastAPI app: API routes and the static page."""
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
