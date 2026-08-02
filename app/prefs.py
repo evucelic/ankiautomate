@@ -2,7 +2,7 @@ import sqlite3
 from pathlib import Path
 
 SEED = ["私", "彼", "日本", "今日", "今", "前", "時", "自分", "話", "国", "多い", "立つ"]
-SEED_READINGS = {"私": "ワタシ"}
+SEED_READINGS = {"私": "わたし"}
 
 Path("data").mkdir(exist_ok=True)
 DB = sqlite3.connect("data/user.db", check_same_thread=False)
