@@ -1,1 +1,74 @@
 """Splits Japanese text and adds furigana in Anki's format."""
+
+import re
+
+from sudachipy import Dictionary, SplitMode
+
+TOKENIZER = Dictionary(dict="core").create()
+
+# kanji, and 々, which is outside that range
+IDEOGRAPHS = "一-鿿々"
+KANJI = re.compile(f"[{IDEOGRAPHS}]+")
+# 申し込み to 申, し, 込, み
+RUNS = re.compile(f"[{IDEOGRAPHS}]+|[^{IDEOGRAPHS}]+")
+
+def tokens(text, overrides=None):
+    overrides = overrides or {}
+    out = []
+    for m in TOKENIZER.tokenize(text, SplitMode.C):
+        surface, base = m.surface(), m.dictionary_form()
+        kana = overrides.get(surface) or overrides.get(base) or m.reading_form()
+        out.append((surface, kana, base))
+    return out
+
+
+def hiragana(kana):
+    return "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in kana)
+
+
+def markup(surface, kana):
+    """Each run of kanji in bold with its reading. If the reading can't be split, as in 熟字訓,
+    the whole word gets it.
+    """
+    runs = RUNS.findall(surface)
+    if not kana or not any(KANJI.fullmatch(run) for run in runs):
+        return surface
+
+    reading = hiragana(kana)
+    out, at = [], 0
+    for i, run in enumerate(runs):
+        if not KANJI.fullmatch(run):
+            # a digit is several kana, so the rest can't be lined up
+            if reading[at : at + len(run)] != hiragana(run):
+                return f"<b>{surface}[{reading}]</b>"
+            out.append(run)
+            at += len(run)
+            continue
+        following = hiragana(runs[i + 1]) if i + 1 < len(runs) else ""
+        if not following:
+            end = len(reading)
+        elif i + 2 == len(runs):
+            end = len(reading) - len(following)
+        else:
+            end = reading.find(following, at)
+        if end <= at:
+            return f"<b>{surface}[{reading}]</b>"
+        out.append(f"<b>{run}[{reading[at:end]}]</b>")
+        at = end
+    return "".join(out)
+
+
+def sentence_markup(text, known=(), overrides=None):
+    """Words in `known` get no furigana."""
+    return "".join(
+        surface if surface in known or base in known else markup(surface, kana)
+        for surface, kana, base in tokens(text, overrides)
+    )
+
+
+def sentence_kana(text, overrides=None):
+    """The whole sentence in kana, also the words in `known`."""
+    return "".join(
+        hiragana(kana) if KANJI.search(surface) and kana else surface
+        for surface, kana, _ in tokens(text, overrides)
+    )
