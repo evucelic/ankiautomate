@@ -6,10 +6,13 @@ dependencies = [
     "fastapi",
     "uvicorn",
     "httpx",
-    "fugashi",
-    "unidic-lite",
+    "sudachipy",
+    "sudachidict-core",
     "playwright",
 ]
+
+[project.optional-dependencies]
+dev = ["pytest"]
 
 [tool.setuptools]
 packages = ["app"]
