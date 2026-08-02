@@ -3,6 +3,22 @@ import httpx
 URL = "http://127.0.0.1:8765"
 UNREACHABLE = f"AnkiConnect unreachable on {URL}. Start Anki with the AnkiConnect add-on."
 
+MODEL = "Core 2000 type beat"
+INDEX = "Optimized-Voc-Index"
+FIELDS = (
+    INDEX,
+    "Vocabulary-Kanji",
+    "Vocabulary-Furigana",
+    "Vocabulary-Kana",
+    "Vocabulary-Pos",
+    "Vocabulary-English",
+    "Expression",
+    "Reading",
+    "Sentence-Kana",
+    "Sentence-English",
+)
+MODEL_QUERY = f'note:"{MODEL}"'
+
 
 def call(action, **params):
     try:
@@ -14,3 +30,34 @@ def call(action, **params):
     if response["error"]:
         raise RuntimeError(f"{action}: {response['error']}")
     return response["result"]
+
+
+def decks():
+    return call("deckNames")
+
+
+def missing_fields():
+    names = call("modelFieldNames", modelName=MODEL)
+    return [field for field in FIELDS if field not in names]
+
+
+def duplicates(word):
+    return call("findNotes", query=f'{MODEL_QUERY} "Vocabulary-Kanji:{word}"')
+
+
+def next_index():
+    notes = call("notesInfo", notes=call("findNotes", query=MODEL_QUERY))
+    used = (note["fields"][INDEX]["value"] for note in notes)
+    return max((int(value) for value in used if value.isdigit()), default=0) + 1
+
+
+def add_note(deck, fields):
+    note = {
+        "deckName": deck,
+        "modelName": MODEL,
+        "fields": {INDEX: str(next_index()), **fields},
+    }
+    (verdict,) = call("canAddNotesWithErrorDetail", notes=[note])
+    if not verdict["canAdd"]:
+        raise RuntimeError(verdict["error"])
+    return call("addNote", note=note)
