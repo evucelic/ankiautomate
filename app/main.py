@@ -1,14 +1,21 @@
 """FastAPI app: API routes and the static page."""
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import anki, fields, prefs, sentences
-# Imported as a function: `dict` as a module name would shadow the builtin that
+# Imported as functions: `dict` as a module name would shadow the builtin that
 # every request body below is annotated with.
-from app.dict import lookup
+from app.dict import lookup, spellings
 
 app = FastAPI()
+
+
+@app.exception_handler(RuntimeError)
+def unreachable(request, e):
+    """Anki's failures reach the page as JSON it can read the reason out of."""
+    return JSONResponse({"detail": str(e)}, status_code=503)
 
 
 @app.get("/api/health")
@@ -29,6 +36,11 @@ def look_up(q: str):
     return lookup(q)
 
 
+@app.get("/api/forms")
+def forms(seq: int):
+    return spellings(seq)
+
+
 @app.get("/api/sentences")
 def find_sentences(q: str):
     return sentences.search(q)
@@ -42,7 +54,11 @@ def find_duplicates(q: str):
 @app.post("/api/fields")
 def build_fields(body: dict):
     return fields.build(
-        body["senses"], body.get("sentence"), prefs.known(), prefs.readings()
+        body["senses"],
+        body.get("sentence"),
+        prefs.known(),
+        prefs.readings(),
+        body.get("written"),
     )
 
 

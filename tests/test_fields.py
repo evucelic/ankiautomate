@@ -46,5 +46,19 @@ def test_a_kana_only_entry_falls_back_to_its_reading():
     assert built["Vocabulary-Furigana"] == "テレビ"
 
 
+def test_a_chosen_spelling_replaces_the_entry_s_own():
+    built = build([READ], written="讀む")
+    assert built["Vocabulary-Kanji"] == "讀む"
+    assert built["Vocabulary-Furigana"] == "<b>讀[よ]</b>む"
+    assert built["Vocabulary-Kana"] == "よむ"
+
+
+def test_a_kana_spelling_repeats_across_the_three_fields():
+    built = build([READ], written="よむ")
+    assert built["Vocabulary-Kanji"] == "よむ"
+    assert built["Vocabulary-Furigana"] == "よむ"
+    assert built["Vocabulary-Kana"] == "よむ"
+
+
 def test_short_pos_is_unchanged_for_one_sense():
     assert short_pos("noun (common) (futsuumeishi); transitive verb") == "noun, transitive verb"

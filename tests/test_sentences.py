@@ -10,11 +10,13 @@ def sentence(length):
     return "本" + "あ" * (length - 1)
 
 
-def use_rows(monkeypatch, rows):
+def use_rows(monkeypatch, rows, tokens=()):
     db = sqlite3.connect(":memory:")
     db.row_factory = sqlite3.Row
     db.execute("CREATE TABLE sentences (id INTEGER PRIMARY KEY, jp TEXT, en TEXT)")
+    db.execute("CREATE TABLE tokens (form TEXT, id INTEGER)")
     db.executemany("INSERT INTO sentences (jp, en) VALUES (?, ?)", rows)
+    db.executemany("INSERT INTO tokens VALUES (?, ?)", tokens)
     monkeypatch.setattr(sentences, "DB", db)
 
 
@@ -72,6 +74,20 @@ def test_no_matches():
 
 def test_percent_is_literal():
     assert sentences.search("%") == []
+
+
+STACKED = [("食器を重ねて運ぶ。", "She stacks the dishes.")]
+
+
+@pytest.mark.parametrize("word", ["重ねる", "かさねる"])
+def test_an_inflection_is_found_by_dictionary_form(monkeypatch, word):
+    use_rows(monkeypatch, STACKED, tokens=[("重ねる", 1)])
+    assert sentences.search(word)[0]["jp"] == "食器を重ねて運ぶ。"
+
+
+def test_an_unindexed_query_matches_as_written(monkeypatch):
+    use_rows(monkeypatch, STACKED)
+    assert sentences.search("重ねて")[0]["en"] == "She stacks the dishes."
 
 
 def test_a_length_repeats_only_once_others_are_offered(monkeypatch):

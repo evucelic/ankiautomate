@@ -19,12 +19,26 @@
       <input id="word" lang="ja" autocomplete="off" placeholder="新聞" autofocus>
       <button>Look up</button>
     </form>
+    <details id="custom">
+      <summary>Write it myself</summary>
+      <form id="custom-form">
+        <input id="custom-written" lang="ja" autocomplete="off" placeholder="重ねって">
+        <input id="custom-reading" lang="ja" autocomplete="off" placeholder="かさねって">
+        <input id="custom-pos" autocomplete="off" placeholder="verb">
+        <input id="custom-gloss" autocomplete="off" placeholder="to pile up">
+        <button>Use this</button>
+      </form>
+    </details>
   </section>
 
   <section id="step-senses" hidden>
     <h2>Meaning</h2>
     <p class="hint">Pick one, or several to put them all on the card.</p>
     <ol id="senses" class="picker"></ol>
+    <div id="spellings-row" hidden>
+      <p class="hint">Click the spelling the card should teach.</p>
+      <div id="spellings"></div>
+    </div>
   </section>
 
   <section id="step-sentences" hidden>

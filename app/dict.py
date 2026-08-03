@@ -12,6 +12,8 @@ WHERE f.text = :word
 ORDER BY f.rank, (s.kanji <> :word AND s.reading <> :word), s.seq, s.ord
 """
 
+FORMS = "SELECT text FROM forms WHERE seq = :seq ORDER BY rank, rowid"
+
 
 def lookup(word):
     """Every sense of every entry that has `word` as one of its spellings.
@@ -22,3 +24,11 @@ def lookup(word):
     headword rather than a secondary spelling of a different word.
     """
     return [dict(row) for row in DB.execute(QUERY, {"word": word})]
+
+
+def spellings(seq):
+    """The entry's spellings, kanji and kana, commonest first.
+
+    Rank orders them as they are actually written, so とても comes before 迚も.
+    """
+    return [row["text"] for row in DB.execute(FORMS, {"seq": seq})]

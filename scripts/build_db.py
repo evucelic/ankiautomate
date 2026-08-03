@@ -5,6 +5,8 @@ import sqlite3
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from app import furigana
+
 JMDICT = Path("data/JMdict_e.xml")
 TATOEBA = Path("data/jpn-eng.tsv")
 DB = Path("data/jp.db")
@@ -37,11 +39,17 @@ CREATE TABLE sentences (
   jp TEXT NOT NULL,
   en TEXT NOT NULL
 );
+CREATE TABLE tokens (
+  form TEXT NOT NULL,
+  id   INTEGER NOT NULL
+);
 """
 
 INDEXES = """
 CREATE INDEX forms_text ON forms(text);
+CREATE INDEX forms_seq ON forms(seq);
 CREATE INDEX senses_seq ON senses(seq);
+CREATE INDEX tokens_form ON tokens(form);
 """
 
 
@@ -116,16 +124,26 @@ def load_sentences(db):
         db.executemany("INSERT OR IGNORE INTO sentences VALUES (?, ?, ?)", rows)
 
 
+def load_tokens(db):
+    """Every dictionary form each sentence uses, so inflections are searchable."""
+    rows = db.execute("SELECT id, jp FROM sentences").fetchall()
+    db.executemany(
+        "INSERT INTO tokens VALUES (?, ?)",
+        ((form, id_) for id_, jp in rows for form in furigana.index_forms(jp)),
+    )
+
+
 def main():
     DB.unlink(missing_ok=True)
     db = sqlite3.connect(DB)
     db.executescript(SCHEMA)
     load_jmdict(db)
     load_sentences(db)
+    load_tokens(db)
     db.executescript(INDEXES)
     db.commit()
 
-    for table in ("senses", "forms", "sentences"):
+    for table in ("senses", "forms", "sentences", "tokens"):
         count = db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
         print(f"{table}: {count}")
     print(f"saved {DB}")

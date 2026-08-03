@@ -33,24 +33,27 @@ def glosses(senses):
     return "<br>".join(f"{n}. {sense['gloss']}" for n, sense in enumerate(senses, 1))
 
 
-def build(senses, sentence=None, known=(), overrides=None):
+def build(senses, sentence=None, known=(), overrides=None, written=None):
     """The content fields for `senses`, illustrated by `sentence` if there is one.
 
-    The written form, reading and furigana come from the first sense; the rest
-    contribute their glosses and parts of speech. Without a sentence the four
-    sentence fields come back empty, which `anki.add_note` allows.
+    `written` is the spelling the card teaches, the first sense's own when not
+    given; the other senses contribute their glosses and parts of speech. Without
+    a sentence the four sentence fields come back empty, which `anki.add_note`
+    allows.
 
     `known` only spares words in the sentence. The card's own word is always
     glossed, since that is what the card teaches.
     """
     first = senses[0]
-    word = first["kanji"] or first["reading"]
+    word = written or first["kanji"] or first["reading"]
+    # A kana spelling is its own reading, so the kana repeats across the fields.
+    reading = first["reading"] if furigana.KANJI.search(word) else word
     labels = [label for sense in senses for label in pos_labels(sense["pos"])]
     japanese = sentence["jp"] if sentence else ""
     return {
         "Vocabulary-Kanji": word,
-        "Vocabulary-Furigana": furigana.markup(word, first["reading"]),
-        "Vocabulary-Kana": first["reading"],
+        "Vocabulary-Furigana": furigana.markup(word, reading),
+        "Vocabulary-Kana": reading,
         "Vocabulary-Pos": ", ".join(dict.fromkeys(labels)),
         "Vocabulary-English": glosses(senses),
         "Expression": japanese,

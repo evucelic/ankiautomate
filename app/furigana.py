@@ -30,6 +30,25 @@ def tokens(text, overrides=None):
     return out
 
 
+def index_forms(text):
+    """Every dictionary form in `text`, compounds and the parts they split into.
+
+    Normalized forms fold inflection and spelling together, so 重ねて, かさねる
+    and 重ねる all give 重ねる. The A-mode split keeps 新聞社 findable as 新聞.
+    """
+    out = set()
+    for m in TOKENIZER.tokenize(text, SplitMode.C):
+        out.add(m.normalized_form())
+        out.update(part.normalized_form() for part in m.split(SplitMode.A))
+    return out
+
+
+def index_form(word):
+    """The form `word` is indexed under, None when it is more than one token."""
+    found = TOKENIZER.tokenize(word, SplitMode.C)
+    return found[0].normalized_form() if len(found) == 1 else None
+
+
 def hiragana(kana):
     return "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in kana)
 

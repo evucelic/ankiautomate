@@ -150,10 +150,23 @@ button:hover { color: var(--ink); border-color: var(--faint); }
   margin-top: 0.1rem;
 }
 
-#chips-row { margin: 1rem 0 0; }
-#chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
-#chips button { padding: 0.1rem 0.45rem; border-radius: 2px; color: var(--ink); }
+#chips-row, #spellings-row { margin: 1rem 0 0; }
+#chips, #spellings { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+
+#chips button, #spellings button {
+  padding: 0.1rem 0.45rem;
+  border-radius: 2px;
+  color: var(--ink);
+}
+
 #chips button:hover { color: var(--alarm); border-color: var(--alarm); }
+#spellings button:hover { color: var(--accent); border-color: var(--accent); }
+
+#spellings .chosen {
+  background: #eee7da;
+  border-color: var(--accent);
+  color: var(--accent);
+}
 
 /* Preferences. */
 

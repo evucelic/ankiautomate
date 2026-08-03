@@ -3,10 +3,27 @@
 import sqlite3
 from itertools import islice, zip_longest
 
+from app import furigana
+
 DB = sqlite3.connect("file:data/jp.db?mode=ro", uri=True, check_same_thread=False)
 DB.row_factory = sqlite3.Row
 
-QUERY = "SELECT jp, en FROM sentences WHERE instr(jp, :word) > 0"
+BY_FORM = """
+SELECT s.jp, s.en FROM tokens t JOIN sentences s ON s.id = t.id WHERE t.form = :form
+"""
+CONTAINING = "SELECT jp, en FROM sentences WHERE instr(jp, :word) > 0"
+
+
+def matching(word):
+    """Sentences using `word`, whatever its inflection or spelling.
+
+    A word the tokenizer reads as one token is looked up by its dictionary form,
+    so 重ねる finds 重ねて and かさねる finds the same set. A phrase, or a form
+    with no dictionary entry, matches as written instead.
+    """
+    form = furigana.index_form(word)
+    rows = DB.execute(BY_FORM, {"form": form}).fetchall() if form else []
+    return rows or DB.execute(CONTAINING, {"word": word}).fetchall()
 
 
 def anchors(lengths):
@@ -31,7 +48,7 @@ def spread(rows, mark):
 
 
 def search(word, limit=40):
-    """Sentences containing `word`, a spread of lengths, shown shortest first.
+    """Sentences using `word`, a spread of lengths, shown shortest first.
 
     Which sentences make the list and how they are shown are separate. To choose
     them, the quartiles of the matching lengths become three marks, each sentence
@@ -42,10 +59,8 @@ def search(word, limit=40):
     When there is more to show than room for it, the shortest and longest tenth
     go first: without that the round-robin runs out of sensible lengths and
     starts offering three-character fragments.
-
-    `word` matches as written, so 預ける finds neither 預けた nor 預けます.
     """
-    rows = DB.execute(QUERY, {"word": word}).fetchall()
+    rows = matching(word)
     if not rows:
         return []
     if len(rows) > limit:
