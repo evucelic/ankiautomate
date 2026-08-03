@@ -19,7 +19,7 @@ def select_language(scope, field_name, language_name):
 def main():
     DEST.parent.mkdir(exist_ok=True)
     with sync_playwright() as p:
-        browser = p.chromium.launch(channel="chrome", headless=True)
+        browser = p.chromium.launch(headless=True)
         page = browser.new_page()
         page.goto("https://tatoeba.org/en/downloads", wait_until="networkidle")
         page.get_by_role("button", name="Sentence pairs").click()

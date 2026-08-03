@@ -1,5 +1,6 @@
 idea.md
 *.md
+!README.md
 data/
 __pycache__/
 *.pyc
