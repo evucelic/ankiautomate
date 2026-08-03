@@ -4,13 +4,11 @@ A local page that turns a Japanese word into a filled note in whichever deck you
 
 ## Works with
 
-- **Anki 24.11** and the **AnkiConnect** add-on, code `2055492159`, configured as it ships:
-  it listens on `127.0.0.1:8765`.
+- **Anki 24.11** and the **AnkiConnect** add-on, code `2055492159`, listens on `127.0.0.1:8765`.
 - A **Core 2000-style note type**, written out below.
-- **Python 3.12** — 3.10 is the floor.
-- Anki open, on the same machine. AnkiConnect binds loopback, so a server running in WSL or
-  on another box cannot reach it.
-
+- **Python 3.12** — anything >= 3.10 should work.
+- Anki open
+- 
 Tested against fastapi 0.141.1, uvicorn 0.52.1, httpx 0.28.1, SudachiPy 0.6.11,
 SudachiDict-core 20260723 and playwright 1.62.0.
 
@@ -24,12 +22,7 @@ py -3.12 -m venv .venv
 Elsewhere, `python3 -m venv .venv` and `.venv/bin/python scripts/setup.py`.
 
 That installs the dependencies and a Chromium for Playwright, downloads JMdict and the
-Tatoeba jpn-eng sentence pairs, and builds `data/jp.db` from them. A few minutes, and about
-180 MB under `data/`. Each step is skipped when its output is already there, so re-running it
-is cheap.
-
-The browser is for Tatoeba: its export is an async job tied to a browser session, so
-`scripts/download_tatoeba.py` drives the download page.
+Tatoeba jpn-eng sentence pairs, and builds `data/jp.db` from them.
 
 ## Running
 
@@ -39,16 +32,14 @@ From the repo root:
 .venv\Scripts\uvicorn app.main:app
 ```
 
-Then open <http://127.0.0.1:8000>. The root matters — `data/jp.db`, `data/user.db` and
-`app/static` are relative paths. Add `--reload` while editing.
+Then open <http://127.0.0.1:8000>
 
 With Anki closed the page still loads and says AnkiConnect is unreachable. `/api/health`
 reports the same thing, along with any field the note type turns out to be missing.
 
 ## The note type
 
-A Core 2000 derivative, named in `app/anki.py`. It has to be in your collection already; it
-arrives with an AnkiWeb sync. Eleven fields, of which `Notes` is left empty:
+A Core 2000 derivative, named in `app/anki.py`. Eleven fields, of which `Notes` is left empty:
 
 | # | Field | Filled with |
 |---|---|---|
@@ -64,10 +55,6 @@ arrives with an AnkiWeb sync. Eleven fields, of which `Notes` is left empty:
 | 9 | `Sentence-English` | the sentence's translation |
 | 10 | `Notes` | |
 
-`Optimized-Voc-Index` is the first field, and Anki reads a note whose first field is blank as
-empty and refuses it, so `add_note` allocates it rather than the form. The four sentence
-fields may come in empty — a word worth a card does not always have a sentence worth pairing
-with it.
 
 One card, `Recognition`. Front:
 
@@ -102,25 +89,22 @@ Back:
 ```
 
 Those two `{{furigana:}}` filters are what the markup is written for: each run of kanji is
-bolded and followed by its reading in brackets, okurigana outside — `<b>現[あらわ]</b>れる`.
+bolded and followed by its reading in brackets, okurigana outside `<b>現[あらわ]</b>れる`.
 The `<b>` is both the separator Anki's filter needs before a bracketed reading and the
 styling the card shows. `Sentence-Kana` is filled but this card does not display it.
 
 ## Using it
 
 Type a word and look it up, pick a meaning or several of one entry, pick an example sentence
-or press **No example**, correct anything in the card — clicking a reading above the
-`Reading` field drops it — and **Add to deck**.
+or press **No example**, correct anything in the card by clicking a reading above the
+`Reading` field, **Add to deck**.
 
 ## Preferences
 
-Words you read unaided and readings the tokenizer gets wrong are kept in `data/user.db` and
+You can override words you want to skip furigana for, or if the tokenizer gets the furigana wrong. They are kept in `data/user.db` and
 edited from the panels at the foot of the page. `build_db.py` rebuilds `jp.db` alone, so
 those survive a rebuild.
 
 ## Data
-
-`data/` is built, not committed; `scripts/setup.py` reproduces it.
-
 - JMdict, <http://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz>.
 - Tatoeba jpn-eng sentence pairs, <https://tatoeba.org/en/downloads>.
