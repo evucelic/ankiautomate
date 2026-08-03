@@ -6,7 +6,7 @@ A local page that turns a Japanese word into a filled note in whichever deck you
 
 - **Anki 24.11** and the **AnkiConnect** add-on, code `2055492159`, listens on `127.0.0.1:8765`.
 - A **Core 2000-style note type**, written out below.
-- **Python 3.12** — anything >= 3.10 should work.
+- **Python 3.12** - anything >= 3.10 should work.
 - Anki open
 - 
 Tested against fastapi 0.141.1, uvicorn 0.52.1, httpx 0.28.1, SudachiPy 0.6.11,
