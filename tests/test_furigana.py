@@ -1,7 +1,7 @@
 import pytest
 
 from app.fields import short_pos
-from app.furigana import markup, sentence_kana, sentence_markup
+from app.furigana import index_form, index_forms, markup, sentence_kana, sentence_markup
 
 WORDS = [
     ("夜", "ヨル", "<b>夜[よる]</b>"),
@@ -87,6 +87,25 @@ def test_sentence_kana():
 
 def test_sentence_kana_keeps_katakana():
     assert sentence_kana("チンして温めるだけですから。") == "チンしてあたためるだけですから。"
+
+
+def test_index_forms_holds_the_compound_and_its_parts():
+    assert {"新聞社", "新聞", "社"} <= index_forms("新聞社の記者。")
+
+
+def test_index_forms_are_dictionary_forms():
+    assert "重ねる" in index_forms("食器を重ねて運ぶ。")
+
+
+@pytest.mark.parametrize(
+    "word,form", [("重ねる", "重ねる"), ("かさねる", "重ねる"), ("とても", "迚も")]
+)
+def test_index_form_unifies_spellings(word, form):
+    assert index_form(word) == form
+
+
+def test_index_form_of_more_than_one_token():
+    assert index_form("重ねて") is None
 
 
 POS_CASES = [

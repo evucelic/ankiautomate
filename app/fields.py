@@ -32,15 +32,17 @@ def glosses(senses):
     return "<br>".join(f"{n}. {sense['gloss']}" for n, sense in enumerate(senses, 1))
 
 
-def build(senses, sentence=None, known=(), overrides=None):
+def build(senses, sentence=None, known=(), overrides=None, written=None):
     first = senses[0]
-    word = first["kanji"] or first["reading"]
+    word = written or first["kanji"] or first["reading"]
+    # a kana spelling is its own reading
+    reading = first["reading"] if furigana.KANJI.search(word) else word
     labels = [label for sense in senses for label in pos_labels(sense["pos"])]
     japanese = sentence["jp"] if sentence else ""
     return {
         "Vocabulary-Kanji": word,
-        "Vocabulary-Furigana": furigana.markup(word, first["reading"]),
-        "Vocabulary-Kana": first["reading"],
+        "Vocabulary-Furigana": furigana.markup(word, reading),
+        "Vocabulary-Kana": reading,
         "Vocabulary-Pos": ", ".join(dict.fromkeys(labels)),
         "Vocabulary-English": glosses(senses),
         "Expression": japanese,

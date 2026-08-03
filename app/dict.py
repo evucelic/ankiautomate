@@ -12,6 +12,13 @@ WHERE f.text = :word
 ORDER BY f.rank, (s.kanji <> :word AND s.reading <> :word), s.seq, s.ord
 """
 
+FORMS = "SELECT text FROM forms WHERE seq = :seq ORDER BY rank, rowid"
+
 
 def lookup(word):
     return [dict(row) for row in DB.execute(QUERY, {"word": word})]
+
+
+def spellings(seq):
+    """Most common first, so とても comes before 迚も."""
+    return [row["text"] for row in DB.execute(FORMS, {"seq": seq})]

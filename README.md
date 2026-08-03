@@ -95,9 +95,13 @@ styling the card shows. `Sentence-Kana` is filled but this card does not display
 
 ## Using it
 
-Type a word and look it up, pick a meaning or several of one entry, pick an example sentence
-or press **No example**, correct anything in the card by clicking a reading above the
-`Reading` field, **Add to deck**.
+Type a word and look it up, pick a meaning or several of one entry, pick the spelling the card
+teaches, pick an example sentence or press **No example**, correct anything in the card by
+clicking a reading above the `Reading` field, **Add to deck**.
+
+Examples match the word in any inflection or spelling, so 重ねる finds 重ねて and かさねる finds
+the same sentences. A word JMdict does not have, or a form it does not list, goes in under
+**Write it myself** and joins the flow at the example step.
 
 ## Preferences
 

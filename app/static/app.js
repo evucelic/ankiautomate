@@ -5,13 +5,17 @@ const GLOSS = /<b>([^<[]*)\[([^\]]*)\]<\/b>/g;
 
 const el = (id) => document.getElementById(id);
 let chosen = [];
+let entry = null;
+let written = null;
+let searched = null;
 let sentence = null;
 let inputs = {};
 
 async function api(path, options) {
   const response = await fetch(path, options);
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.detail || response.statusText);
+  // some errors come as plain text
+  const body = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(body?.detail || `${response.status} ${response.statusText}`);
   return body;
 }
 
@@ -48,15 +52,33 @@ el("word-form").onsubmit = async (event) => {
   el("step-senses").hidden = false;
   replace(el("senses"), senses.length
     ? senses.map((row, index) => senseRow(row, senses[index - 1]))
-    : [empty(`Nothing in JMdict is spelled ${query}.`)]);
+    : [empty(`Nothing in JMdict is spelled ${query}. Write it yourself instead.`)]);
+  el("custom-written").value = query;
+  el("custom").open = !senses.length;
+};
+
+// a word that isn't in JMdict, with the same five keys as an entry
+el("custom-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const word = el("custom-written").value.trim();
+  if (!word) return;
+  reset();
+  chosen = [{
+    seq: 0,
+    kanji: word,
+    reading: el("custom-reading").value.trim(),
+    pos: el("custom-pos").value.trim(),
+    gloss: el("custom-gloss").value.trim(),
+  }];
+  await useWord([word]);
 };
 
 function senseRow(row, previous) {
   const item = document.createElement("li");
   // a line between different words
   if (previous && previous.seq !== row.seq) item.classList.add("new-entry");
-  const written = document.createElement("b");
-  written.textContent = row.kanji || row.reading;
+  const spelling = document.createElement("b");
+  spelling.textContent = row.kanji || row.reading;
   const reading = document.createElement("span");
   reading.className = "reading";
   reading.textContent = row.reading;
@@ -65,7 +87,7 @@ function senseRow(row, previous) {
   pos.textContent = row.pos;
   const gloss = document.createElement("div");
   gloss.textContent = row.gloss;
-  item.append(written, reading, pos, gloss);
+  item.append(spelling, reading, pos, gloss);
   item.sense = row;
   item.onclick = () => toggleSense(row);
   return item;
@@ -86,18 +108,45 @@ async function toggleSense(row) {
   }
 
   if (!chosen.length) {
+    entry = null;
+    el("spellings-row").hidden = true;
     el("step-sentences").hidden = el("step-review").hidden = true;
     return;
   }
 
+  if (entry === row.seq) return buildFields();
+  entry = row.seq;
+  await useWord(await api(`/api/forms?seq=${row.seq}`));
+}
+
+// spelling
+
+async function useWord(forms) {
+  replace(el("spellings"), forms.map(spellingChip));
+  el("spellings-row").hidden = false;
   el("step-sentences").hidden = false;
-  const word = chosen[0].kanji || chosen[0].reading;
-  if (el("sentence-query").value !== word) {
-    el("sentence-query").value = word;
-    await findSentences(word);
-    api(`/api/duplicates?q=${encodeURIComponent(word)}`).then((existing) =>
-      show(el("dupe"), existing.length ? `${word} already has a note.` : ""));
+  await useSpelling(forms[0]);
+}
+
+function spellingChip(form) {
+  const chip = document.createElement("button");
+  chip.type = "button";
+  chip.lang = "ja";
+  chip.textContent = form;
+  chip.onclick = () => useSpelling(form);
+  return chip;
+}
+
+async function useSpelling(form) {
+  written = form;
+  for (const chip of el("spellings").children) {
+    chip.classList.toggle("chosen", chip.textContent === form);
   }
+  el("sentence-query").value = form;
+  await findSentences(form);
+  api(`/api/duplicates?q=${encodeURIComponent(form)}`)
+    .then((existing) => show(el("dupe"), existing.length ? `${form} already has a note.` : ""))
+    .catch(() => show(el("dupe"), ""));
   await buildFields();
 }
 
@@ -114,10 +163,11 @@ el("no-sentence").onclick = async () => {
 
 async function findSentences(query) {
   if (!query) return;
+  searched = query;
   const found = await api(`/api/sentences?q=${encodeURIComponent(query)}`);
   replace(el("sentences"), found.length
     ? found.map(sentenceRow)
-    : [empty(`No Tatoeba sentence contains ${query}. The card can go without one.`)]);
+    : [empty(`No Tatoeba sentence uses ${query}. The card can go without one.`)]);
 }
 
 function sentenceRow(row) {
@@ -140,7 +190,7 @@ function sentenceRow(row) {
 // card
 
 async function buildFields() {
-  const built = await send("/api/fields", { senses: chosen, sentence });
+  const built = await send("/api/fields", { senses: chosen, sentence, written });
   el("step-review").hidden = false;
   show(el("error"), "");
 
@@ -181,10 +231,9 @@ function drawChips() {
 
 function warn() {
   const messages = [];
-  const written = chosen[0].kanji || chosen[0].reading;
   if (!sentence) messages.push("No example sentence; those four fields stay empty.");
   else {
-    if (!sentence.jp.includes(written)) messages.push(`The sentence does not contain ${written}.`);
+    if (searched !== written) messages.push(`This example was searched for as ${searched}.`);
     if (sentence.jp.length > LONG_SENTENCE) messages.push("The sentence is long for a card.");
   }
   show(el("notes"), messages.join(" "));
@@ -210,8 +259,12 @@ el("submit").onclick = async () => {
 
 function reset() {
   chosen = [];
+  entry = null;
+  written = null;
+  searched = null;
   sentence = null;
   inputs = {};
+  el("spellings-row").hidden = true;
   for (const id of ["step-senses", "step-sentences", "step-review"]) el(id).hidden = true;
   for (const id of ["dupe", "notes", "error", "done"]) show(el(id), "");
 }
@@ -265,6 +318,9 @@ function drawReadings(readings) {
 
 // start
 
+// show errors nothing else caught
+window.onunhandledrejection = (event) => show(el("health"), event.reason.message);
+
 (async function start() {
   try {
     const health = await api("/api/health");
@@ -273,15 +329,17 @@ function drawReadings(readings) {
       show(el("health"), `${health.model} is missing ${health.missing_fields.join(", ")}.`);
     }
 
+    const saved = await api("/api/prefs");
+    drawKnown(saved.known);
+    drawReadings(saved.readings);
+
+    // the decks come from Anki
+    if (!health.anki) return;
     const decks = await api("/api/decks");
     const last = localStorage.getItem("deck");
     replace(el("deck"), decks.map((name) => new Option(name, name, false, name === last)));
     el("deck").onchange = () => localStorage.setItem("deck", el("deck").value);
-
-    const saved = await api("/api/prefs");
-    drawKnown(saved.known);
-    drawReadings(saved.readings);
   } catch (failure) {
-    show(el("health"), `${failure.message} — is Anki running?`);
+    show(el("health"), failure.message);
   }
 })();

@@ -3,10 +3,22 @@
 import sqlite3
 from itertools import islice, zip_longest
 
+from app import furigana
+
 DB = sqlite3.connect("file:data/jp.db?mode=ro", uri=True, check_same_thread=False)
 DB.row_factory = sqlite3.Row
 
-QUERY = "SELECT jp, en FROM sentences WHERE instr(jp, :word) > 0"
+BY_FORM = """
+SELECT s.jp, s.en FROM tokens t JOIN sentences s ON s.id = t.id WHERE t.form = :form
+"""
+CONTAINING = "SELECT jp, en FROM sentences WHERE instr(jp, :word) > 0"
+
+
+def matching(word):
+    """In any inflection or spelling. A phrase is matched as written."""
+    form = furigana.index_form(word)
+    rows = DB.execute(BY_FORM, {"form": form}).fetchall() if form else []
+    return rows or DB.execute(CONTAINING, {"word": word}).fetchall()
 
 
 def anchors(lengths):
@@ -31,7 +43,10 @@ def spread(rows, mark):
 
 
 def search(word, limit=40):
-    rows = DB.execute(QUERY, {"word": word}).fetchall()
+    """A mix of lengths, shortest first. Sentences are grouped around the quartiles and taken
+    from each group in turn.
+    """
+    rows = matching(word)
     if not rows:
         return []
     if len(rows) > limit:

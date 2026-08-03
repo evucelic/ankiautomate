@@ -22,6 +22,23 @@ def tokens(text, overrides=None):
     return out
 
 
+def index_forms(text):
+    """Compounds and their parts, so 新聞社 is also found as 新聞. Spelling and inflection don't
+    matter: 重ねて and かさねる both give 重ねる.
+    """
+    out = set()
+    for m in TOKENIZER.tokenize(text, SplitMode.C):
+        out.add(m.normalized_form())
+        out.update(part.normalized_form() for part in m.split(SplitMode.A))
+    return out
+
+
+def index_form(word):
+    """None when it's more than one token."""
+    found = TOKENIZER.tokenize(word, SplitMode.C)
+    return found[0].normalized_form() if len(found) == 1 else None
+
+
 def hiragana(kana):
     return "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in kana)
 
