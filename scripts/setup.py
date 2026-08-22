@@ -11,7 +11,9 @@ from pathlib import Path
 STEPS = [
     (Path("data/JMdict_e.xml"), "scripts/download_jmdict.py", 1),
     (Path("data/jpn-eng.tsv"), "scripts/download_tatoeba.py", 1),
-    (Path("data/grammar.json"), "scripts/download_grammar.py", 1),
+    (Path("data/dojg"), "scripts/download_dojg.py", 1),
+    (Path("data/bunpro.json"), "scripts/download_bunpro.py", 1),
+    (Path("data/grammar.json"), "scripts/build_grammar.py", 3),
     (Path("data/jp.db"), "scripts/build_db.py", 2),
 ]
 VERSIONS = Path("data/versions.json")

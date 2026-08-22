@@ -121,6 +121,7 @@ el("custom-grammar-form").onsubmit = async (event) => {
     meaning: el("custom-grammar-meaning").value.trim(),
     formation: el("custom-grammar-formation").value.trim(),
     level: "",
+    source: "",
     pattern: name,
     examples: [],
   });
@@ -134,10 +135,13 @@ function grammarRow(row) {
   const level = document.createElement("span");
   level.className = "reading";
   level.textContent = row.level;
+  const source = document.createElement("span");
+  source.className = "badge";
+  source.textContent = row.source;
   const meaning = document.createElement("div");
   meaning.className = "en";
   meaning.textContent = row.meaning;
-  item.append(name, level, meaning);
+  item.append(name, level, source, meaning);
   item.onclick = () => usePoint(row, item);
   return item;
 }
@@ -266,7 +270,7 @@ function sentenceRow(row, curated) {
   jp.textContent = row.jp;
   if (curated) {
     const tag = document.createElement("span");
-    tag.className = "curated";
+    tag.className = "badge";
     tag.textContent = "curated";
     jp.append(tag);
   }
@@ -335,6 +339,7 @@ function warn() {
       if (!point.examples.includes(sentence)) {
         messages.push("A Tatoeba match; check it really uses the grammar.");
       }
+      if (!sentence.en) messages.push("This example has no translation; Sentence_English stays empty.");
     } else if (searched !== written) {
       // Examples match the word in any inflection, so only the query says whose they are.
       messages.push(`This example was searched for as ${searched}.`);

@@ -23,7 +23,8 @@ py -3.12 -m venv .venv
 Elsewhere, `python3 -m venv .venv` and `.venv/bin/python scripts/setup.py`.
 
 That installs the dependencies and a Chromium for Playwright, downloads JMdict, the
-Tatoeba jpn-eng sentence pairs and Hanabira's grammar data, and builds `data/jp.db`.
+Tatoeba jpn-eng sentence pairs and the grammar sources below, and builds `data/jp.db`.
+Expect it to take a while: the Bunpro step alone walks a few hundred pages.
 
 Run the same command again after pulling a new version: `data/versions.json` records
 what each data file was built with, so only steps whose output changed shape are redone.
@@ -111,13 +112,34 @@ the same sentences. A word JMdict does not have, or a form it does not list, goe
 
 ## Grammar cards
 
-The grammar flow searches Hanabira's 828 JLPT N5-N1 grammar points by Japanese (てしまう)
+The grammar flow searches the grammar points in `data/grammar.json` by Japanese (てしまう)
 or by meaning ("regret"); the query and the points also meet as kana, so きらいがある finds
 嫌いがある. Picking a point offers its own curated examples first, sure to use the
 grammar, then Tatoeba sentences matching the point's literal pattern, which the query box
 holds for editing. A Tatoeba match is literal, so check it really uses the grammar and not
 the same characters by coincidence. A point the database does not have goes in under
 **Write it myself**, same as a word.
+
+### Grammar sources
+
+`scripts/build_grammar.py` assembles `data/grammar.json` from three sources, all of them
+English. Each point carries the source it came from, shown as a tag beside it. A point
+several sources describe keeps the first one's description and offers everyone's examples,
+so 〜てしまう arrives with far more examples than any one source lists.
+
+| Source | Fetched by | Licence |
+|---|---|---|
+| Hanabira | `build_grammar.py` itself | MIT |
+| Bunpro | `download_bunpro.py` | public library, no licence given |
+| DoJG | `download_dojg.py` | no licence given |
+
+DoJG is a Yomitan packaging of the Dictionary of Japanese Grammar, taken from
+[Grammar-Dictionaries](https://github.com/aiko-tanaka/Grammar-Dictionaries). Neither it nor
+Bunpro states a licence, so neither is committed; `data/` is gitignored and both are fetched
+on the machine that needs them.
+
+`download_bunpro.py` walks the public library one point at a time and takes several minutes.
+It is the slow step in a fresh setup.
 
 The note type is named `grammar` in `app/anki.py`. Five fields: `Grammar`, `Meaning`,
 `Formation`, `Sentence_Japanese` and `Sentence_English`. `Sentence_Japanese` holds the
@@ -134,3 +156,6 @@ those survive a rebuild.
 - Tatoeba jpn-eng sentence pairs, <https://tatoeba.org/en/downloads>.
 - Grammar points from Hanabira (<https://hanabira.org>), MIT-licensed, fetched from
   <https://github.com/tristcoil/hanabira.org>.
+- Grammar points and examples from Bunpro's public library, <https://bunpro.jp/grammar_points>.
+- The Dictionary of Japanese Grammar, as packaged for Yomitan by
+  <https://github.com/aiko-tanaka/Grammar-Dictionaries>.

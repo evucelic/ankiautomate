@@ -135,7 +135,7 @@ button:hover { color: var(--ink); border-color: var(--faint); }
 .pos { font-style: italic; }
 .en { margin-top: 0.1rem; }
 
-.curated {
+.badge {
   margin-left: 0.55rem;
   font-size: 0.7rem;
   font-family: system-ui, sans-serif;

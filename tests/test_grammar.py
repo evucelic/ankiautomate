@@ -1,4 +1,10 @@
+import sys
+
 import pytest
+
+sys.path.insert(0, "scripts")
+
+import build_grammar  # noqa: E402
 
 from app import grammar
 from app.grammar import build, name, pattern
@@ -37,6 +43,7 @@ SHIMAU = {
     "level": "N4",
     "pattern": "てしまう",
     "kana": "てしまう",
+    "source": "Hanabira",
     "examples": [{"jp": "宿題を忘れてしまった。", "en": "I forgot my homework."}],
 }
 
@@ -77,3 +84,63 @@ def test_build_without_a_sentence():
     built = build(SHIMAU)
     assert built["Sentence_Japanese"] == ""
     assert built["Sentence_English"] == ""
+
+
+# DoJG is parsed at build time; the app only reads the result.
+
+BODY = """文法項目 | くらい | 基本
+ [解説]
+  Approximate quantity or extent.
+
+ [意味]
+ Approximately; about
+
+ [例文A]
+ (ks).　東京から九時間くらいかかる。
+ It's about nine hours from Tokyo.
+
+ [接続]
+ (i) Number-counter | くらい | |
+ | 四冊くらい | About four volumes |
+(ii) Interrogative pronoun | | |
+"""
+
+
+def test_a_section_stops_at_the_next_heading():
+    assert build_grammar.section(BODY, "意味") == "Approximately; about"
+    assert build_grammar.section(BODY, "解説") == "Approximate quantity or extent."
+
+
+def test_a_missing_section_is_empty():
+    assert build_grammar.section(BODY, "備考") == ""
+
+
+def test_a_numbered_example_takes_the_line_under_it_as_its_translation():
+    assert build_grammar.pairs(build_grammar.section(BODY, "例文A")) == [
+        {"jp": "東京から九時間くらいかかる。", "en": "It's about nine hours from Tokyo."}
+    ]
+
+
+def test_the_connection_table_gives_one_rule_a_line():
+    assert build_grammar.formation(BODY) == "Number-counter + くらい\nInterrogative pronoun"
+
+
+UNNUMBERED = """ [接続]
+Vinformal past | ほうがいい | |
+ | 話したほうがいい | Had better talk |
+"""
+
+
+def test_an_unnumbered_table_takes_the_rows_that_fill_the_first_column():
+    assert build_grammar.formation(UNNUMBERED) == "Vinformal past + ほうがいい"
+
+
+def test_an_entry_is_its_content_joined():
+    record = [""] * 8
+    record[build_grammar.CONTENT] = ["食べ", "ようが食べまいが"]
+    assert build_grammar.entry(record) == "食べようが食べまいが"
+
+
+def test_markup_and_padding_come_off_an_example():
+    dirty = {"jp": "私<span class=x>だ</span>。", "en": "It  <b>is</b> me."}
+    assert build_grammar.clean(dirty) == {"jp": "私だ。", "en": "It is me."}
