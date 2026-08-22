@@ -3,22 +3,34 @@ import httpx
 URL = "http://127.0.0.1:8765"
 UNREACHABLE = f"AnkiConnect unreachable on {URL}. Start Anki with the AnkiConnect add-on."
 
-MODEL = "Core 2000 type beat"
+VOCAB = "Core 2000 type beat"
+GRAMMAR = "grammar"
 INDEX = "Optimized-Voc-Index"
-FIELDS = (
-    INDEX,
-    "Vocabulary-Kanji",
-    "Vocabulary-Furigana",
-    "Vocabulary-Kana",
-    "Vocabulary-Pos",
-    "Vocabulary-English",
-    "Expression",
-    "Reading",
-    "Sentence-Kana",
-    "Sentence-English",
-)
-MODEL_QUERY = f'note:"{MODEL}"'
-SENTENCE_FIELDS = ("Expression", "Reading", "Sentence-Kana", "Sentence-English")
+
+# fields, the ones that can be empty, the one checked for duplicates, the card in app/web/cards, and how many
+MODELS = {
+    VOCAB: {
+        "fields": (
+            INDEX,
+            "Vocabulary-Kanji",
+            "Vocabulary-Furigana",
+            "Vocabulary-Kana",
+            "Vocabulary-Pos",
+            "Vocabulary-English",
+            "Expression",
+            "Reading",
+            "Sentence-Kana",
+            "Sentence-English",
+        ),
+        "optional": ("Expression", "Reading", "Sentence-Kana", "Sentence-English"),
+        "dupe": "Vocabulary-Kanji",
+    },
+    GRAMMAR: {
+        "fields": ("Grammar", "Meaning", "Formation", "Sentence_Japanese", "Sentence_English"),
+        "optional": ("Sentence_Japanese", "Sentence_English"),
+        "dupe": "Grammar",
+    },
+}
 
 
 def call(action, **params):
@@ -38,38 +50,41 @@ def decks():
 
 
 def missing_fields():
-    names = call("modelFieldNames", modelName=MODEL)
-    return [field for field in FIELDS if field not in names]
+    present = call("modelNames")
+    gaps = {}
+    for model, spec in MODELS.items():
+        names = call("modelFieldNames", modelName=model) if model in present else ()
+        gaps[model] = [field for field in spec["fields"] if field not in names]
+    return gaps
 
 
-def duplicates(word):
-    return call("findNotes", query=f'{MODEL_QUERY} "Vocabulary-Kanji:{word}"')
+def duplicates(model, value):
+    return call("findNotes", query=f'note:"{model}" "{MODELS[model]["dupe"]}:{value}"')
 
 
 def next_index():
-    notes = call("notesInfo", notes=call("findNotes", query=MODEL_QUERY))
+    notes = call("notesInfo", notes=call("findNotes", query=f'note:"{VOCAB}"'))
     used = (note["fields"][INDEX]["value"] for note in notes)
     return max((int(value) for value in used if value.isdigit()), default=0) + 1
 
 
-def missing(fields):
+def missing(model, fields):
+    optional = MODELS[model]["optional"]
     return [
         name
         for name, value in fields.items()
-        if not value.strip() and name not in SENTENCE_FIELDS
+        if not value.strip() and name not in optional
     ]
 
 
-def add_note(deck, fields):
-    blank = missing(fields)
+def add_note(deck, model, fields):
+    blank = missing(model, fields)
     if blank:
         raise RuntimeError(f"empty fields: {', '.join(blank)}")
 
-    note = {
-        "deckName": deck,
-        "modelName": MODEL,
-        "fields": {INDEX: str(next_index()), **fields},
-    }
+    if INDEX in MODELS[model]["fields"]:
+        fields = {INDEX: str(next_index()), **fields}
+    note = {"deckName": deck, "modelName": model, "fields": fields}
     (verdict,) = call("canAddNotesWithErrorDetail", notes=[note])
     if not verdict["canAdd"]:
         raise RuntimeError(verdict["error"])
