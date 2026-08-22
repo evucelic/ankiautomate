@@ -5,23 +5,36 @@ import httpx
 URL = "http://127.0.0.1:8765"
 UNREACHABLE = f"AnkiConnect unreachable on {URL}. Start Anki with the AnkiConnect add-on."
 
-MODEL = "Core 2000 type beat"
+VOCAB = "Core 2000 type beat"
+GRAMMAR = "grammar"
 INDEX = "Optimized-Voc-Index"
-FIELDS = (
-    INDEX,
-    "Vocabulary-Kanji",
-    "Vocabulary-Furigana",
-    "Vocabulary-Kana",
-    "Vocabulary-Pos",
-    "Vocabulary-English",
-    "Expression",
-    "Reading",
-    "Sentence-Kana",
-    "Sentence-English",
-)
-MODEL_QUERY = f'note:"{MODEL}"'
-# A card may be made from the dictionary alone, so these four may come in empty.
-SENTENCE_FIELDS = ("Expression", "Reading", "Sentence-Kana", "Sentence-English")
+
+# Per note type: its fields, the ones a card may leave empty (a card can be made
+# from the reference alone, so example-sentence fields may come in blank), and
+# the field the duplicate check matches on.
+MODELS = {
+    VOCAB: {
+        "fields": (
+            INDEX,
+            "Vocabulary-Kanji",
+            "Vocabulary-Furigana",
+            "Vocabulary-Kana",
+            "Vocabulary-Pos",
+            "Vocabulary-English",
+            "Expression",
+            "Reading",
+            "Sentence-Kana",
+            "Sentence-English",
+        ),
+        "optional": ("Expression", "Reading", "Sentence-Kana", "Sentence-English"),
+        "dupe": "Vocabulary-Kanji",
+    },
+    GRAMMAR: {
+        "fields": ("Grammar", "Meaning", "Formation", "Sentence_Japanese", "Sentence_English"),
+        "optional": ("Sentence_Japanese", "Sentence_English"),
+        "dupe": "Grammar",
+    },
+}
 
 
 def call(action, **params):
@@ -41,49 +54,52 @@ def decks():
 
 
 def missing_fields():
-    """Names in FIELDS the note type lacks; empty when it can hold a card."""
-    names = call("modelFieldNames", modelName=MODEL)
-    return [field for field in FIELDS if field not in names]
+    """Missing note-type fields per model; a model Anki lacks misses them all."""
+    present = call("modelNames")
+    gaps = {}
+    for model, spec in MODELS.items():
+        names = call("modelFieldNames", modelName=model) if model in present else ()
+        gaps[model] = [field for field in spec["fields"] if field not in names]
+    return gaps
 
 
-def duplicates(word):
-    """Ids of notes already mined for `word`."""
-    return call("findNotes", query=f'{MODEL_QUERY} "Vocabulary-Kanji:{word}"')
+def duplicates(model, value):
+    """Ids of `model` notes already made for `value`."""
+    return call("findNotes", query=f'note:"{model}" "{MODELS[model]["dupe"]}:{value}"')
 
 
 def next_index():
-    """One past the highest index the note type uses."""
-    notes = call("notesInfo", notes=call("findNotes", query=MODEL_QUERY))
+    """One past the highest index the vocabulary note type uses."""
+    notes = call("notesInfo", notes=call("findNotes", query=f'note:"{VOCAB}"'))
     used = (note["fields"][INDEX]["value"] for note in notes)
     return max((int(value) for value in used if value.isdigit()), default=0) + 1
 
 
-def missing(fields):
-    """Fields left blank that may not be. A card without an example is allowed."""
+def missing(model, fields):
+    """Fields left blank that may not be."""
+    optional = MODELS[model]["optional"]
     return [
         name
         for name, value in fields.items()
-        if not value.strip() and name not in SENTENCE_FIELDS
+        if not value.strip() and name not in optional
     ]
 
 
-def add_note(deck, fields):
-    """Add the nine content `fields` to `deck` under an allocated index.
+def add_note(deck, model, fields):
+    """Add the content `fields` to `deck` as a `model` note.
 
     Anki reads a note whose first field is blank as empty and refuses it, and the
-    first field here is the index, so `add_note` fills it rather than the caller.
-    It judges emptiness by that field alone, so a card missing any of the others
-    is added without complaint; the check below is the one that catches those.
+    vocabulary type's first field is the index, so `add_note` fills it rather
+    than the caller. Anki judges emptiness by that field alone, so a card missing
+    any of the others is added without complaint; the check below catches those.
     """
-    blank = missing(fields)
+    blank = missing(model, fields)
     if blank:
         raise RuntimeError(f"empty fields: {', '.join(blank)}")
 
-    note = {
-        "deckName": deck,
-        "modelName": MODEL,
-        "fields": {INDEX: str(next_index()), **fields},
-    }
+    if INDEX in MODELS[model]["fields"]:
+        fields = {INDEX: str(next_index()), **fields}
+    note = {"deckName": deck, "modelName": model, "fields": fields}
     (verdict,) = call("canAddNotesWithErrorDetail", notes=[note])
     if not verdict["canAdd"]:
         raise RuntimeError(verdict["error"])

@@ -37,6 +37,7 @@ h1 {
   margin: 0;
 }
 
+header span { display: flex; gap: 1rem; flex-wrap: wrap; }
 header label { color: var(--faint); font-size: 0.9rem; }
 
 h2 {
@@ -133,6 +134,17 @@ button:hover { color: var(--ink); border-color: var(--faint); }
 
 .pos { font-style: italic; }
 .en { margin-top: 0.1rem; }
+
+.curated {
+  margin-left: 0.55rem;
+  font-size: 0.7rem;
+  font-family: system-ui, sans-serif;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 2px;
+  padding: 0 0.25rem;
+  vertical-align: middle;
+}
 
 /* The card itself. */
 

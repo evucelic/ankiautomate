@@ -1,6 +1,7 @@
 # Japanese Anki Card Creator
 
-A local page that turns a Japanese word into a filled note in whichever deck you pick.
+A local page that turns a Japanese word or grammar point into a filled note in whichever
+deck you pick.
 
 ## Works with
 
@@ -21,8 +22,8 @@ py -3.12 -m venv .venv
 
 Elsewhere, `python3 -m venv .venv` and `.venv/bin/python scripts/setup.py`.
 
-That installs the dependencies and a Chromium for Playwright, downloads JMdict and the
-Tatoeba jpn-eng sentence pairs, and builds `data/jp.db` from them.
+That installs the dependencies and a Chromium for Playwright, downloads JMdict, the
+Tatoeba jpn-eng sentence pairs and Hanabira's grammar data, and builds `data/jp.db`.
 
 ## Running
 
@@ -95,6 +96,8 @@ styling the card shows. `Sentence-Kana` is filled but this card does not display
 
 ## Using it
 
+The **Note type** dropdown in the header picks the flow: vocabulary or grammar cards.
+
 Type a word and look it up, pick a meaning or several of one entry, pick the spelling the card
 teaches, pick an example sentence or press **No example**, correct anything in the card by
 clicking a reading above the `Reading` field, **Add to deck**.
@@ -102,6 +105,20 @@ clicking a reading above the `Reading` field, **Add to deck**.
 Examples match the word in any inflection or spelling, so 重ねる finds 重ねて and かさねる finds
 the same sentences. A word JMdict does not have, or a form it does not list, goes in under
 **Write it myself** and joins the flow at the example step.
+
+## Grammar cards
+
+The grammar flow searches Hanabira's 828 JLPT N5-N1 grammar points by Japanese (てしまう)
+or by meaning ("regret"); the query and the points also meet as kana, so きらいがある finds
+嫌いがある. Picking a point offers its own curated examples first — sure to use the
+grammar — then Tatoeba sentences matching the point's literal pattern, which the query box
+holds for editing. A Tatoeba match is literal, so check it really uses the grammar and not
+the same characters by coincidence. A point the database does not have goes in under
+**Write it myself**, same as a word.
+
+The note type is named `grammar` in `app/anki.py`. Five fields: `Grammar`, `Meaning`,
+`Formation`, `Sentence_Japanese` and `Sentence_English`. `Sentence_Japanese` holds the
+sentence as furigana markup, shown on the card through `{{furigana:Sentence_Japanese}}`.
 
 ## Preferences
 
@@ -112,3 +129,5 @@ those survive a rebuild.
 ## Data
 - JMdict, <http://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz>.
 - Tatoeba jpn-eng sentence pairs, <https://tatoeba.org/en/downloads>.
+- Grammar points from Hanabira (<https://hanabira.org>), MIT-licensed, fetched from
+  <https://github.com/tristcoil/hanabira.org>.

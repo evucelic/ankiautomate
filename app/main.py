@@ -4,7 +4,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import anki, fields, prefs, sentences
+from app import anki, fields, grammar, prefs, sentences
 # Imported as functions: `dict` as a module name would shadow the builtin that
 # every request body below is annotated with.
 from app.dict import lookup, spellings
@@ -21,7 +21,7 @@ def unreachable(request, e):
 @app.get("/api/health")
 def health():
     try:
-        return {"anki": True, "model": anki.MODEL, "missing_fields": anki.missing_fields()}
+        return {"anki": True, "models": anki.missing_fields()}
     except RuntimeError as e:
         return {"anki": False, "detail": str(e)}
 
@@ -47,8 +47,13 @@ def find_sentences(q: str):
 
 
 @app.get("/api/duplicates")
-def find_duplicates(q: str):
-    return anki.duplicates(q)
+def find_duplicates(model: str, q: str):
+    return anki.duplicates(model, q)
+
+
+@app.get("/api/grammar")
+def find_grammar(q: str):
+    return grammar.search(q)
 
 
 @app.post("/api/fields")
@@ -62,10 +67,17 @@ def build_fields(body: dict):
     )
 
 
+@app.post("/api/grammar/fields")
+def build_grammar_fields(body: dict):
+    return grammar.build(
+        body["point"], body.get("sentence"), prefs.known(), prefs.readings()
+    )
+
+
 @app.post("/api/note")
 def add_note(body: dict):
     try:
-        return {"id": anki.add_note(body["deck"], body["fields"])}
+        return {"id": anki.add_note(body["deck"], body["model"], body["fields"])}
     except RuntimeError as e:
         raise HTTPException(400, str(e)) from e
 

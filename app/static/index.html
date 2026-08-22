@@ -10,11 +10,17 @@
 
   <header>
     <h1>Card Creator</h1>
-    <label>Deck <select id="deck"></select></label>
+    <span>
+      <label>Note type <select id="note-type">
+        <option value="Core 2000 type beat">Vocabulary</option>
+        <option value="grammar">Grammar</option>
+      </select></label>
+      <label>Deck <select id="deck"></select></label>
+    </span>
   </header>
 
   <section>
-    <h2>Word</h2>
+    <h2 id="query-heading">Word</h2>
     <form id="word-form">
       <input id="word" lang="ja" autocomplete="off" placeholder="新聞" autofocus>
       <button>Look up</button>
@@ -29,6 +35,21 @@
         <button>Use this</button>
       </form>
     </details>
+    <details id="custom-grammar" hidden>
+      <summary>Write it myself</summary>
+      <form id="custom-grammar-form">
+        <input id="custom-grammar-name" lang="ja" autocomplete="off" placeholder="～に相違ない">
+        <input id="custom-grammar-meaning" autocomplete="off" placeholder="without a doubt">
+        <input id="custom-grammar-formation" autocomplete="off" placeholder="Noun + に相違ない">
+        <button>Use this</button>
+      </form>
+    </details>
+  </section>
+
+  <section id="step-grammar" hidden>
+    <h2>Grammar point</h2>
+    <p class="hint">Pick the point the card should teach.</p>
+    <ol id="grammar-points" class="picker"></ol>
   </section>
 
   <section id="step-senses" hidden>

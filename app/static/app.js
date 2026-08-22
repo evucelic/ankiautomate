@@ -8,8 +8,12 @@ let chosen = [];
 let entry = null;
 let written = null;
 let searched = null;
+let point = null;
 let sentence = null;
 let inputs = {};
+
+const isGrammar = () => el("note-type").value === "grammar";
+const deckKey = () => (isGrammar() ? "deck-grammar" : "deck");
 
 async function api(path, options) {
   const response = await fetch(path, options);
@@ -41,6 +45,24 @@ function empty(message) {
   return item;
 }
 
+// The note type: each one is its own flow off the same search box.
+
+el("note-type").onchange = () => {
+  reset();
+  el("query-heading").textContent = isGrammar() ? "Grammar" : "Word";
+  el("word").placeholder = isGrammar() ? "てしまう" : "新聞";
+  el("custom").hidden = isGrammar();
+  el("custom-grammar").hidden = !isGrammar();
+  pickDeck();
+  el("word").value = "";
+  el("word").focus();
+};
+
+function pickDeck() {
+  const saved = localStorage.getItem(deckKey());
+  if (saved) el("deck").value = saved;
+}
+
 // The word.
 
 el("word-form").onsubmit = async (event) => {
@@ -48,6 +70,7 @@ el("word-form").onsubmit = async (event) => {
   const query = el("word").value.trim();
   if (!query) return;
   reset();
+  if (isGrammar()) return findGrammar(query);
   const senses = await api(`/api/lookup?q=${encodeURIComponent(query)}`);
   el("step-senses").hidden = false;
   replace(el("senses"), senses.length
@@ -73,6 +96,66 @@ el("custom-form").onsubmit = async (event) => {
   }];
   await useWord([word]);
 };
+
+// The grammar point.
+
+async function findGrammar(query) {
+  const points = await api(`/api/grammar?q=${encodeURIComponent(query)}`);
+  el("step-grammar").hidden = false;
+  replace(el("grammar-points"), points.length
+    ? points.map(grammarRow)
+    : [empty(`No grammar point matches ${query}. Write it yourself instead.`)]);
+  el("custom-grammar-name").value = query;
+  el("custom-grammar").open = !points.length;
+}
+
+// A point the database does not have. The rest of the flow reads these keys,
+// so a point written by hand fits it.
+el("custom-grammar-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const name = el("custom-grammar-name").value.trim();
+  if (!name) return;
+  reset();
+  await usePoint({
+    grammar: name,
+    meaning: el("custom-grammar-meaning").value.trim(),
+    formation: el("custom-grammar-formation").value.trim(),
+    level: "",
+    pattern: name,
+    examples: [],
+  });
+};
+
+function grammarRow(row) {
+  const item = document.createElement("li");
+  const name = document.createElement("b");
+  name.lang = "ja";
+  name.textContent = row.grammar;
+  const level = document.createElement("span");
+  level.className = "reading";
+  level.textContent = row.level;
+  const meaning = document.createElement("div");
+  meaning.className = "en";
+  meaning.textContent = row.meaning;
+  item.append(name, level, meaning);
+  item.onclick = () => usePoint(row, item);
+  return item;
+}
+
+async function usePoint(row, item) {
+  point = row;
+  sentence = null;
+  for (const node of el("grammar-points").children) {
+    node.classList.toggle("chosen", node === item);
+  }
+  el("step-sentences").hidden = false;
+  el("sentence-query").value = row.pattern;
+  await findSentences(row.pattern);
+  api(`/api/duplicates?model=grammar&q=${encodeURIComponent(row.grammar)}`)
+    .then((existing) => show(el("dupe"), existing.length ? `${row.grammar} already has a note.` : ""))
+    .catch(() => show(el("dupe"), ""));
+  await buildFields();
+}
 
 function senseRow(row, previous) {
   const item = document.createElement("li");
@@ -145,7 +228,7 @@ async function useSpelling(form) {
   }
   el("sentence-query").value = form;
   await findSentences(form);
-  api(`/api/duplicates?q=${encodeURIComponent(form)}`)
+  api(`/api/duplicates?model=${encodeURIComponent(el("note-type").value)}&q=${encodeURIComponent(form)}`)
     .then((existing) => show(el("dupe"), existing.length ? `${form} already has a note.` : ""))
     .catch(() => show(el("dupe"), ""));
   await buildFields();
@@ -168,16 +251,25 @@ async function findSentences(query) {
   if (!query) return;
   searched = query;
   const found = await api(`/api/sentences?q=${encodeURIComponent(query)}`);
-  replace(el("sentences"), found.length
-    ? found.map(sentenceRow)
+  // A grammar point brings its own examples, sure to use it; Tatoeba matches follow.
+  const curated = isGrammar() && point ? point.examples.map((row) => sentenceRow(row, true)) : [];
+  const rows = [...curated, ...found.map((row) => sentenceRow(row))];
+  replace(el("sentences"), rows.length
+    ? rows
     : [empty(`No Tatoeba sentence uses ${query}. The card can go without one.`)]);
 }
 
-function sentenceRow(row) {
+function sentenceRow(row, curated) {
   const item = document.createElement("li");
   const jp = document.createElement("div");
   jp.lang = "ja";
   jp.textContent = row.jp;
+  if (curated) {
+    const tag = document.createElement("span");
+    tag.className = "curated";
+    tag.textContent = "curated";
+    jp.append(tag);
+  }
   const en = document.createElement("div");
   en.className = "en";
   en.textContent = row.en;
@@ -193,7 +285,9 @@ function sentenceRow(row) {
 // The card.
 
 async function buildFields() {
-  const built = await send("/api/fields", { senses: chosen, sentence, written });
+  const built = isGrammar()
+    ? await send("/api/grammar/fields", { point, sentence })
+    : await send("/api/fields", { senses: chosen, sentence, written });
   el("step-review").hidden = false;
   show(el("error"), "");
 
@@ -205,7 +299,7 @@ async function buildFields() {
     const box = document.createElement(value.length > 40 ? "textarea" : "input");
     box.value = value;
     box.lang = "ja";
-    if (name === "Reading") box.oninput = drawChips;
+    if (name === "Reading" || name === "Sentence_Japanese") box.oninput = drawChips;
     inputs[name] = box;
     row.append(caption, box);
     return row;
@@ -216,7 +310,7 @@ async function buildFields() {
 }
 
 function drawChips() {
-  const reading = inputs["Reading"];
+  const reading = inputs["Reading"] || inputs["Sentence_Japanese"];
   const found = [...reading.value.matchAll(GLOSS)];
   el("chips-row").hidden = !found.length;
   replace(el("chips"), found.map((match) => {
@@ -234,10 +328,17 @@ function drawChips() {
 
 function warn() {
   const messages = [];
-  if (!sentence) messages.push("No example sentence; those four fields stay empty.");
+  if (!sentence) messages.push("No example sentence; those fields stay empty.");
   else {
-    // Examples match the word in any inflection, so only the query says whose they are.
-    if (searched !== written) messages.push(`This example was searched for as ${searched}.`);
+    if (isGrammar()) {
+      // A Tatoeba match is literal, so the pattern may appear by coincidence.
+      if (!point.examples.includes(sentence)) {
+        messages.push("A Tatoeba match; check it really uses the grammar.");
+      }
+    } else if (searched !== written) {
+      // Examples match the word in any inflection, so only the query says whose they are.
+      messages.push(`This example was searched for as ${searched}.`);
+    }
     if (sentence.jp.length > LONG_SENTENCE) messages.push("The sentence is long for a card.");
   }
   show(el("notes"), messages.join(" "));
@@ -251,9 +352,9 @@ el("submit").onclick = async () => {
 
   const deck = el("deck").value;
   try {
-    const added = await send("/api/note", { deck, fields: values });
+    const added = await send("/api/note", { deck, model: el("note-type").value, fields: values });
     reset();
-    show(el("done"), `Added ${values["Vocabulary-Kanji"]} to ${deck}.`);
+    show(el("done"), `Added ${values["Vocabulary-Kanji"] || values["Grammar"]} to ${deck}.`);
     el("word").value = "";
     el("word").focus();
   } catch (failure) {
@@ -266,10 +367,11 @@ function reset() {
   entry = null;
   written = null;
   searched = null;
+  point = null;
   sentence = null;
   inputs = {};
   el("spellings-row").hidden = true;
-  for (const id of ["step-senses", "step-sentences", "step-review"]) el(id).hidden = true;
+  for (const id of ["step-grammar", "step-senses", "step-sentences", "step-review"]) el(id).hidden = true;
   for (const id of ["dupe", "notes", "error", "done"]) show(el(id), "");
 }
 
@@ -281,7 +383,7 @@ el("known-form").onsubmit = async (event) => {
   if (!word) return;
   drawKnown(await send("/api/known", { word }));
   el("known-word").value = "";
-  if (chosen.length) await buildFields();
+  if (chosen.length || point) await buildFields();
 };
 
 el("reading-form").onsubmit = async (event) => {
@@ -291,7 +393,7 @@ el("reading-form").onsubmit = async (event) => {
   if (!word || !kana) return;
   drawReadings(await send("/api/readings", { word, kana }));
   el("reading-word").value = el("reading-kana").value = "";
-  if (chosen.length) await buildFields();
+  if (chosen.length || point) await buildFields();
 };
 
 function tag(text, remove) {
@@ -303,7 +405,7 @@ function tag(text, remove) {
   drop.textContent = "×";
   drop.onclick = async () => {
     await remove();
-    if (chosen.length) await buildFields();
+    if (chosen.length || point) await buildFields();
   };
   item.append(drop);
   return item;
@@ -329,8 +431,11 @@ window.onunhandledrejection = (event) => show(el("health"), event.reason.message
   try {
     const health = await api("/api/health");
     if (!health.anki) show(el("health"), health.detail);
-    else if (health.missing_fields.length) {
-      show(el("health"), `${health.model} is missing ${health.missing_fields.join(", ")}.`);
+    else {
+      const gaps = Object.entries(health.models)
+        .filter(([, missing]) => missing.length)
+        .map(([model, missing]) => `${model} is missing ${missing.join(", ")}.`);
+      if (gaps.length) show(el("health"), gaps.join(" "));
     }
 
     const saved = await api("/api/prefs");
@@ -340,9 +445,9 @@ window.onunhandledrejection = (event) => show(el("health"), event.reason.message
     // Only Anki knows the decks, and health has just said whether it is there.
     if (!health.anki) return;
     const decks = await api("/api/decks");
-    const last = localStorage.getItem("deck");
-    replace(el("deck"), decks.map((name) => new Option(name, name, false, name === last)));
-    el("deck").onchange = () => localStorage.setItem("deck", el("deck").value);
+    replace(el("deck"), decks.map((name) => new Option(name, name)));
+    pickDeck();
+    el("deck").onchange = () => localStorage.setItem(deckKey(), el("deck").value);
   } catch (failure) {
     show(el("health"), failure.message);
   }

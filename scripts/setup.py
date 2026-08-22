@@ -7,6 +7,7 @@ from pathlib import Path
 STEPS = [
     (Path("data/JMdict_e.xml"), "scripts/download_jmdict.py"),
     (Path("data/jpn-eng.tsv"), "scripts/download_tatoeba.py"),
+    (Path("data/grammar.json"), "scripts/download_grammar.py"),
     (Path("data/jp.db"), "scripts/build_db.py"),
 ]
 
