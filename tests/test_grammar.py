@@ -144,3 +144,8 @@ def test_an_entry_is_its_content_joined():
 def test_markup_and_padding_come_off_an_example():
     dirty = {"jp": "私<span class=x>だ</span>。", "en": "It  <b>is</b> me."}
     assert build_grammar.clean(dirty) == {"jp": "私だ。", "en": "It is me."}
+
+
+def test_a_multi_rule_formation_reaches_the_card_as_breaks():
+    point = dict(SHIMAU, formation="Verb + しまう\nVerb + ちゃう")
+    assert build(point)["Formation"] == "Verb + しまう<br>Verb + ちゃう"

@@ -48,13 +48,18 @@ def search(q):
     ]
 
 
+def lines(written):
+    """Text for a field, whose lines the card only keeps as breaks."""
+    return written.replace("\n", "<br>")
+
+
 def build(point, sentence=None, known=(), overrides=None):
     """The grammar note's fields, illustrated by `sentence` if there is one."""
     japanese = sentence["jp"] if sentence else ""
     return {
         "Grammar": point["grammar"],
-        "Meaning": point["meaning"],
-        "Formation": point["formation"],
+        "Meaning": lines(point["meaning"]),
         "Sentence_Japanese": furigana.sentence_markup(japanese, known, overrides),
         "Sentence_English": sentence["en"] if sentence else "",
+        "Formation": lines(point["formation"]),
     }

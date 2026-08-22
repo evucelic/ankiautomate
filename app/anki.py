@@ -30,7 +30,7 @@ MODELS = {
         "dupe": "Vocabulary-Kanji",
     },
     GRAMMAR: {
-        "fields": ("Grammar", "Meaning", "Formation", "Sentence_Japanese", "Sentence_English"),
+        "fields": ("Grammar", "Meaning", "Sentence_Japanese", "Sentence_English", "Formation"),
         "optional": ("Sentence_Japanese", "Sentence_English"),
         "dupe": "Grammar",
     },

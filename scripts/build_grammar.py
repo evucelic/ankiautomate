@@ -25,6 +25,8 @@ DOJG = "data/dojg/term_bank_*.json"
 DEST = Path("data/grammar.json")
 
 TAGS = re.compile(r"<[^>]+>")
+# A source writes its formation as one marked-up block, a rule to a line.
+BREAK = re.compile(r"<br\s*/?>")
 # One source's sentences carry the page's ad script along with them.
 SCRIPT = re.compile(r"\(adsbygoogle.*", re.S)
 # Bunpro writes readings after the word, as 私（わたし）.
@@ -38,6 +40,12 @@ HEADINGS = ("解説", "意味", "例文A", "例文B", "接続")
 JLPT = re.compile(r"^N[1-5]$")
 # The fields a Yomitan term record uses, of the eight it holds.
 HEADWORD, EXPRESSION, CONTENT, VOLUME = 0, 2, 5, 7
+
+
+def tidy(written):
+    """Prose with its line breaks kept and the rest of its padding dropped."""
+    lines = TAGS.sub("", BREAK.sub("\n", written)).splitlines()
+    return "\n".join(" ".join(line.split()) for line in lines if line.strip())
 
 
 def clean(example):
@@ -60,8 +68,8 @@ def point(source, name, meaning, formation, level, examples):
     examples = [ex for ex in (clean(ex) for ex in examples) if ex["jp"]]
     return {
         "grammar": name,
-        "meaning": meaning.strip(),
-        "formation": formation.strip(),
+        "meaning": tidy(meaning),
+        "formation": tidy(formation),
         "level": level,
         "pattern": pattern,
         # The pattern read as kana, so きらいがある finds 嫌いがある.
@@ -101,8 +109,8 @@ def bunpro():
         yield point(
             "Bunpro",
             r["title"],
-            TAGS.sub("", r.get("meaning") or ""),
-            TAGS.sub(" ", r.get("casual_structure") or r.get("polite_structure") or ""),
+            r.get("meaning") or "",
+            r.get("casual_structure") or r.get("polite_structure") or "",
             (r.get("level") or "").replace("JLPT", "N"),
             examples,
         )
