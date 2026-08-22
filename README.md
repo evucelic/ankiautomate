@@ -25,6 +25,9 @@ Elsewhere, `python3 -m venv .venv` and `.venv/bin/python scripts/setup.py`.
 That installs the dependencies and a Chromium for Playwright, downloads JMdict, the
 Tatoeba jpn-eng sentence pairs and Hanabira's grammar data, and builds `data/jp.db`.
 
+Run the same command again after pulling a new version: `data/versions.json` records
+what each data file was built with, so only steps whose output changed shape are redone.
+
 ## Running
 
 From the repo root:
@@ -110,8 +113,8 @@ the same sentences. A word JMdict does not have, or a form it does not list, goe
 
 The grammar flow searches Hanabira's 828 JLPT N5-N1 grammar points by Japanese (てしまう)
 or by meaning ("regret"); the query and the points also meet as kana, so きらいがある finds
-嫌いがある. Picking a point offers its own curated examples first — sure to use the
-grammar — then Tatoeba sentences matching the point's literal pattern, which the query box
+嫌いがある. Picking a point offers its own curated examples first, sure to use the
+grammar, then Tatoeba sentences matching the point's literal pattern, which the query box
 holds for editing. A Tatoeba match is literal, so check it really uses the grammar and not
 the same characters by coincidence. A point the database does not have goes in under
 **Write it myself**, same as a word.
