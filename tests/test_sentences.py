@@ -42,7 +42,7 @@ def test_shown_shortest_first():
 
 def test_a_short_a_middling_and_a_long_are_chosen_first():
     # Ten will not fit in three, so 8 and 30 are trimmed and the quartiles of
-    # what is left — 14, 18, 22 — are what survives.
+    # what is left (14, 18, 22) are what survives.
     assert lengths_of(limit=3) == [14, 18, 22]
 
 
