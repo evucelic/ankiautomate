@@ -41,12 +41,16 @@ def search(q):
     ]
 
 
+def lines(written):
+    return written.replace("\n", "<br>")
+
+
 def build(point, sentence=None, known=(), overrides=None):
     japanese = sentence["jp"] if sentence else ""
     return {
         "Grammar": point["grammar"],
-        "Meaning": point["meaning"],
-        "Formation": point["formation"],
+        "Meaning": lines(point["meaning"]),
         "Sentence_Japanese": furigana.sentence_markup(japanese, known, overrides),
         "Sentence_English": sentence["en"] if sentence else "",
+        "Formation": lines(point["formation"]),
     }

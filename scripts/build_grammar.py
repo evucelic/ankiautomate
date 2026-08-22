@@ -18,6 +18,8 @@ DOJG = "data/dojg/term_bank_*.json"
 DEST = Path("data/grammar.json")
 
 TAGS = re.compile(r"<[^>]+>")
+# one block, a rule per line
+BREAK = re.compile(r"<br\s*/?>")
 # one source has ad scripts in its sentences
 SCRIPT = re.compile(r"\(adsbygoogle.*", re.S)
 # Bunpro: 私（わたし）
@@ -33,6 +35,11 @@ JLPT = re.compile(r"^N[1-5]$")
 HEADWORD, EXPRESSION, CONTENT, VOLUME = 0, 2, 5, 7
 
 
+def tidy(written):
+    lines = TAGS.sub("", BREAK.sub("\n", written)).splitlines()
+    return "\n".join(" ".join(line.split()) for line in lines if line.strip())
+
+
 def clean(example):
     return {
         side: " ".join(SCRIPT.sub("", TAGS.sub("", example[side])).split())
@@ -46,8 +53,8 @@ def point(source, name, meaning, formation, level, examples):
     examples = [ex for ex in (clean(ex) for ex in examples) if ex["jp"]]
     return {
         "grammar": name,
-        "meaning": meaning.strip(),
-        "formation": formation.strip(),
+        "meaning": tidy(meaning),
+        "formation": tidy(formation),
         "level": level,
         "pattern": pattern,
         # in kana, so きらいがある finds 嫌いがある
@@ -87,8 +94,8 @@ def bunpro():
         yield point(
             "Bunpro",
             r["title"],
-            TAGS.sub("", r.get("meaning") or ""),
-            TAGS.sub(" ", r.get("casual_structure") or r.get("polite_structure") or ""),
+            r.get("meaning") or "",
+            r.get("casual_structure") or r.get("polite_structure") or "",
             (r.get("level") or "").replace("JLPT", "N"),
             examples,
         )

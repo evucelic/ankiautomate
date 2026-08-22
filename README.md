@@ -6,10 +6,11 @@ deck you pick.
 ## Works with
 
 - **Anki 24.11** and the **AnkiConnect** add-on, code `2055492159`, listens on `127.0.0.1:8765`.
-- A **Core 2000-style note type**, written out below.
+- A **Core 2000-style note type** for words and a **`grammar`** one for grammar points, both
+  written out below.
 - **Python 3.12** - anything >= 3.10 should work.
-- Anki open
-- 
+- Anki open.
+
 Tested against fastapi 0.141.1, uvicorn 0.52.1, httpx 0.28.1, SudachiPy 0.6.11,
 SudachiDict-core 20260723 and playwright 1.62.0.
 
@@ -40,9 +41,9 @@ From the repo root:
 Then open <http://127.0.0.1:8000>
 
 With Anki closed the page still loads and says AnkiConnect is unreachable. `/api/health`
-reports the same thing, along with any field the note type turns out to be missing.
+reports the same thing, along with any field either note type turns out to be missing.
 
-## The note type
+## The vocabulary note type
 
 A Core 2000 derivative, named in `app/anki.py`. Eleven fields, of which `Notes` is left empty:
 
@@ -123,15 +124,19 @@ the same characters by coincidence. A point the database does not have goes in u
 ### Grammar sources
 
 `scripts/build_grammar.py` assembles `data/grammar.json` from three sources, all of them
-English. Each point carries the source it came from, shown as a tag beside it. A point
-several sources describe keeps the first one's description and offers everyone's examples,
-so 〜てしまう arrives with far more examples than any one source lists.
+English. Each point carries the source it came from, shown as a tag beside it.
+
+Sources are read in the order below, chosen by how well each describes a point. One that
+several of them cover is described by the first, which fills whatever it lacks from the
+rest: DoJG grades a point by the volume it appears in, so the JLPT level comes from
+whichever source knows it. Examples are pooled from all three, so 〜てしまう offers far
+more than any one source lists.
 
 | Source | Fetched by | Licence |
 |---|---|---|
-| Hanabira | `build_grammar.py` itself | MIT |
 | Bunpro | `download_bunpro.py` | public library, no licence given |
 | DoJG | `download_dojg.py` | no licence given |
+| Hanabira | `build_grammar.py` itself | MIT |
 
 DoJG is a Yomitan packaging of the Dictionary of Japanese Grammar, taken from
 [Grammar-Dictionaries](https://github.com/aiko-tanaka/Grammar-Dictionaries). Neither it nor
@@ -141,9 +146,60 @@ on the machine that needs them.
 `download_bunpro.py` walks the public library one point at a time and takes several minutes.
 It is the slow step in a fresh setup.
 
-The note type is named `grammar` in `app/anki.py`. Five fields: `Grammar`, `Meaning`,
-`Formation`, `Sentence_Japanese` and `Sentence_English`. `Sentence_Japanese` holds the
-sentence as furigana markup, shown on the card through `{{furigana:Sentence_Japanese}}`.
+### The grammar note type
+
+Named `grammar` in `app/anki.py`, as is its deck. Five fields:
+
+| # | Field | Filled with |
+|---|---|---|
+| 0 | `Grammar` | the point's name |
+| 1 | `Meaning` | what it means, in English |
+| 2 | `Sentence_Japanese` | the example sentence, as furigana markup |
+| 3 | `Sentence_English` | its translation |
+| 4 | `Formation` | what the point attaches to, a rule to a line |
+
+One card, `Card 1`. Front:
+
+```html
+<div class="card-content">
+  <div class="grammar-badge">Target Grammar</div>
+  <div class="grammar-target">{{Grammar}}</div>
+
+  {{#Sentence_Japanese}}
+  <div class="sentence-jap">
+    {{furigana:Sentence_Japanese}}
+  </div>
+  {{/Sentence_Japanese}}
+</div>
+```
+
+Back:
+
+```html
+{{FrontSide}}
+
+<hr class="divider">
+
+<div class="meaning-box">
+  <div class="meaning-title">Meaning</div>
+  <div class="meaning-text">{{Meaning}}</div>
+</div>
+
+{{#Formation}}
+<div class="formation-box">
+  <div class="formation-title">Formation</div>
+  <div class="formation-text">{{Formation}}</div>
+</div>
+{{/Formation}}
+
+{{#Sentence_English}}
+<div class="sentence-eng">{{Sentence_English}}</div>
+{{/Sentence_English}}
+```
+
+`{{furigana:Sentence_Japanese}}` reads the same markup the vocabulary card's `Reading` field
+uses. The three sections are wrapped in field conditionals, so a card made without an example,
+or a point whose source lists no formation, still renders.
 
 ## Preferences
 
