@@ -1,14 +1,16 @@
-"""Assemble data/grammar.json from the three grammar sources.
+"""Assemble data/grammar.json from the grammar sources.
 
-Hanabira is downloaded here; Bunpro and DoJG are fetched by their own scripts and
-folded in when their files are there. Sources are read in order of how well they
-describe a point, and a point several of them cover offers all their examples.
+Hanabira is downloaded here; Bunpro and the Yomitan dictionaries are fetched by
+their own scripts and folded in when their files are there. Sources are read in
+order of how well they describe a point, and a point several of them cover offers
+all their examples and Japanese explanations.
 """
 
 import glob
 import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 import httpx
@@ -21,7 +23,7 @@ HANABIRA = (
     f"{COMMIT}/backend/express/json_data/grammar_ja_JLPT_%s_0001.json"
 )
 BUNPRO = Path("data/bunpro.json")
-DOJG = "data/dojg/term_bank_*.json"
+YOMITAN = "data/yomitan/%s/term_bank_*.json"
 DEST = Path("data/grammar.json")
 
 TAGS = re.compile(r"<[^>]+>")
@@ -38,6 +40,11 @@ NUMBER = re.compile(r"^\((?:[ivx]+|\d+)\)\s*(.*)", re.I)
 # DoJG's section headings; any of them ends the one before.
 HEADINGS = ("解説", "意味", "例文A", "例文B", "接続")
 JLPT = re.compile(r"^N[1-5]$")
+LEVEL = re.compile(r"N[0-5]")
+JAPANESE = re.compile("[ぁ-ゖァ-ヺ一-鿿]")
+KANA = re.compile("[ぁ-ゖァ-ヺ]")
+# A usage named after the point, as 〜くらい③（程度）; the number alone, as 〜ように②.
+USAGE = re.compile(r"[①-⑳]?\s*(?:[(（]([^)）]+)[)）])?\s*$")
 # The fields a Yomitan term record uses, of the eight it holds.
 HEADWORD, EXPRESSION, CONTENT, VOLUME = 0, 2, 5, 7
 
@@ -56,16 +63,22 @@ def clean(example):
     }
 
 
-def point(source, name, meaning, formation, level, examples):
+def point(source, name, meaning, formation, level, examples, usage="", explanation=None):
     """One grammar point in the shape the app reads.
 
     A title may cover every variant of a point, as "Verbる / Noun + 限り". The
     whole title stays searchable, but only the first variant becomes the pattern,
     which has to be text that really occurs.
+
+    Examples remember their source, and the `usage` their entry is about becomes
+    each one's nuance. `explanation` is the source's own Japanese account of it.
     """
     name = grammar.name(name)
-    pattern = grammar.pattern(name.split("/")[0])
-    examples = [ex for ex in (clean(ex) for ex in examples) if ex["jp"]]
+    pattern = grammar.pattern(re.split("[/／]", name)[0])
+    examples = [dict(ex, source=source) for ex in map(clean, examples) if ex["jp"]]
+    for ex in examples:
+        if usage:
+            ex["note"] = usage
     return {
         "grammar": name,
         "meaning": tidy(meaning),
@@ -76,6 +89,7 @@ def point(source, name, meaning, formation, level, examples):
         "kana": furigana.sentence_kana(pattern) if pattern else "",
         "source": source,
         "examples": examples,
+        "explanations": [explanation] if explanation else [],
     }
 
 
@@ -116,9 +130,27 @@ def bunpro():
         )
 
 
+def text(content):
+    """Structured content as plain text, its links left out."""
+    if isinstance(content, str):
+        return content.replace("\xa0", " ")
+    if isinstance(content, list):
+        return "".join(map(text, content))
+    return "" if content.get("tag") == "a" else text(content.get("content", ""))
+
+
+def link(content):
+    """The first link in structured content."""
+    if isinstance(content, list):
+        return next(filter(None, map(link, content)), "")
+    if isinstance(content, dict):
+        return content.get("href") or link(content.get("content", ""))
+    return ""
+
+
 def entry(record):
-    """A DoJG entry's text: one block written under bracketed headings."""
-    return "".join(part for part in record[CONTENT] if isinstance(part, str))
+    """An entry's text, written under headings that vary by dictionary."""
+    return text(record[CONTENT])
 
 
 def section(body, name):
@@ -168,20 +200,140 @@ def formation(body):
     return "\n".join(rule(row) for row in cells if any(row[:2]))
 
 
+def yomitan(folder):
+    """A Yomitan dictionary's records, if download_yomitan.py has fetched it."""
+    for bank in sorted(glob.glob(YOMITAN % folder)):
+        yield from json.loads(Path(bank).read_text(encoding="utf-8"))
+
+
 def dojg():
-    """DoJG, if download_dojg.py has fetched it."""
-    for bank in sorted(glob.glob(DOJG)):
-        for record in json.loads(Path(bank).read_text(encoding="utf-8")):
-            body = entry(record)
-            yield point(
-                "DoJG",
-                record[EXPRESSION] or record[HEADWORD],
-                section(body, "意味"),
-                formation(body),
-                # The volume the point appears in, as "DOJG基本".
-                record[VOLUME].removeprefix("DOJG"),
-                pairs(f"{section(body, '例文A')}\n{section(body, '例文B')}"),
-            )
+    for record in yomitan("dojg"):
+        body = entry(record)
+        yield point(
+            "DoJG",
+            record[EXPRESSION] or record[HEADWORD],
+            section(body, "意味"),
+            formation(body),
+            # The volume the point appears in, as "DOJG基本".
+            record[VOLUME].removeprefix("DOJG"),
+            pairs(f"{section(body, '例文A')}\n{section(body, '例文B')}"),
+        )
+
+
+def headed(body, heading):
+    """`body` split at the lines `heading` matches, as {heading: text under it}.
+
+    A heading that repeats keeps the text under its first occurrence; later ones
+    head lists of related points.
+    """
+    parts = re.split(heading, body)
+    found = {}
+    for name, block in zip(parts[1::2], parts[2::2]):
+        found.setdefault(name, block.strip())
+    return found
+
+
+def lines(block):
+    return [line.strip() for line in block.splitlines() if line.strip()]
+
+
+def first_paragraph(block):
+    return "\n".join(lines(re.split(r"\n\s*\n", block.strip())[0])) if block.strip() else ""
+
+
+def japanese(source, record, sections, meaning, detail, examples, english=""):
+    """A point from one of the Japanese-language dictionaries."""
+    body = entry(record)
+    name, usage = record[EXPRESSION], ""
+    found = USAGE.search(name)
+    name, usage = name[: found.start()], found.group(1) or ""
+    level = LEVEL.search(unicodedata.normalize("NFKC", body.lstrip().split("\n")[0]))
+    formation = "\n".join(lines(sections.get("接続", "")))
+    return point(
+        source,
+        name.lstrip("・"),
+        english,
+        formation,
+        level.group() if level else "",
+        examples,
+        usage,
+        {
+            "source": source,
+            "usage": usage,
+            "meaning": meaning,
+            "detail": detail,
+            "formation": formation,
+            "url": link(record[CONTENT]),
+        },
+    )
+
+
+def nihongo_net():
+    """日本語NET: [意味] in Japanese, [英訳] in English, examples a line each.
+
+    A page may quote a related point's 例文 before its own, so its examples are
+    the ones under the last such heading.
+    """
+    heading = r"(?m)^\s*\[?\s*(意味|英訳|接続|JLPT レベル|備考|例文)\s*\]?\s*$"
+    for record in yomitan("nihongo_kyoushi"):
+        body = entry(record)
+        sections = headed(body, heading)
+        examples = []
+        # Translated examples put the English on the line under the Japanese.
+        blocks = re.split(r"(?m)^\s*\[?\s*例文\s*\]?\s*$", body)
+        for line in lines(blocks[-1] if len(blocks) > 1 else ""):
+            if "adsbygoogle" in line or line.startswith(("類似文型", "関連記事")):
+                break
+            if JAPANESE.search(line):
+                examples.append({"jp": line.lstrip("・"), "en": ""})
+            elif examples and not examples[-1]["en"]:
+                examples[-1]["en"] = line
+        english = lines(sections.get("英訳", "")) or [""]
+        yield japanese(
+            "日本語NET",
+            record,
+            sections,
+            "\n".join(lines(sections.get("意味", ""))),
+            first_paragraph(sections.get("備考", "")),
+            examples,
+            english[0].strip('"'),
+        )
+
+
+def edewakaru():
+    """絵でわかる日本語: 【意味】 and 【説明】, examples numbered ① and rephrased after →."""
+    heading = r"(?m)^【(接続|意味|例文|説明)】\s*$"
+    for record in yomitan("edewakaru"):
+        sections = headed(entry(record), heading)
+        examples = []
+        for chunk in re.split(r"(?m)^[①-⑳]", sections.get("例文", ""))[1:]:
+            said = [line for line in lines(chunk) if not line.startswith("→")]
+            if said:
+                examples.append({"jp": " ".join(said), "en": ""})
+        yield japanese(
+            "絵でわかる",
+            record,
+            sections,
+            "\n".join(lines(sections.get("意味", ""))),
+            first_paragraph(sections.get("説明", "")),
+            examples,
+        )
+
+
+def nihongo_no_sensei():
+    """日本語の先生: 意味 mixes Chinese with Japanese, of which only the Japanese is kept."""
+    heading = r"(?m)^(接続|意味|解説|例文|備考)\s*$"
+    for record in yomitan("nihongo_no_sensei"):
+        sections = headed(entry(record), heading)
+        numbered = (re.match(r"（[0-9０-９]+）\s*(.+)", line) for line in lines(sections.get("例文", "")))
+        yield japanese(
+            "日本語の先生",
+            record,
+            sections,
+            "\n".join(line for line in lines(sections.get("意味", "")) if KANA.search(line)),
+            "\n".join(lines(sections.get("解説", ""))),
+            [{"jp": found.group(1), "en": ""} for found in numbered if found],
+        )
 
 
 def merge(sources):
@@ -201,6 +353,11 @@ def merge(sources):
                     kept["level"] = new["level"]
                 for field in ("meaning", "formation"):
                     kept[field] = kept[field] or new[field]
+            # A dictionary may file one page under each of its variants.
+            known = {(e["url"], e["meaning"]) for e in kept["explanations"]}
+            kept["explanations"] += [
+                e for e in new["explanations"] if (e["url"], e["meaning"]) not in known
+            ]
             seen = {ex["jp"] for ex in kept["examples"]}
             # A later source may translate an example the first one left bare.
             kept["examples"] += [ex for ex in new["examples"] if ex["jp"] not in seen]
@@ -211,7 +368,7 @@ def main():
     # Source names are Japanese; the Windows console default cannot print them.
     sys.stdout.reconfigure(encoding="utf-8")
     DEST.parent.mkdir(exist_ok=True)
-    points = merge([bunpro(), dojg(), hanabira()])
+    points = merge([bunpro(), dojg(), hanabira(), nihongo_net(), edewakaru(), nihongo_no_sensei()])
     DEST.write_text(json.dumps(points, ensure_ascii=False, indent=1), encoding="utf-8")
 
     counted = {}

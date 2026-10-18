@@ -1,6 +1,6 @@
 """Download Bunpro's grammar library into data/bunpro.json for build_grammar.py.
 
-It walks the library one point at a time, so it is the slow step in a setup.
+It walks the library one point at a time, so it is the slow step in a first start.
 """
 
 import json
