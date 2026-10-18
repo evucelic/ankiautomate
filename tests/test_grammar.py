@@ -45,6 +45,7 @@ SHIMAU = {
     "kana": "てしまう",
     "source": "Hanabira",
     "examples": [{"jp": "宿題を忘れてしまった。", "en": "I forgot my homework."}],
+    "explanations": [{"meaning": "うっかり～してしまう"}],
 }
 
 
@@ -53,7 +54,7 @@ def points(monkeypatch):
     monkeypatch.setattr(grammar, "POINTS", [SHIMAU])
 
 
-@pytest.mark.parametrize("q", ["てしまう", "～てしまう", "Regret"])
+@pytest.mark.parametrize("q", ["てしまう", "～てしまう", "Regret", "うっかり"])
 def test_search_by_japanese_or_meaning(q):
     assert grammar.search(q) == [SHIMAU]
 
@@ -72,7 +73,7 @@ def test_search_meets_the_query_in_kana(q, monkeypatch):
 
 
 def test_build_fills_the_five_fields():
-    built = build(SHIMAU, SHIMAU["examples"][0])
+    built = build(SHIMAU, SHIMAU["examples"])
     assert built["Grammar"] == "～てしまう"
     assert built["Meaning"] == "Completion; regret; unintended action."
     assert built["Formation"] == "Verb て-form + しまう"
@@ -84,6 +85,16 @@ def test_build_without_a_sentence():
     built = build(SHIMAU)
     assert built["Sentence_Japanese"] == ""
     assert built["Sentence_English"] == ""
+
+
+def test_several_sentences_stand_apart_each_with_its_nuance():
+    sentences = [
+        {"jp": "宿題を忘れてしまった。", "en": "I forgot my homework.", "note": "regret"},
+        {"jp": "全部食べてしまった。", "en": "I ate it all.", "note": " "},
+    ]
+    built = build(SHIMAU, sentences)
+    assert built["Sentence_Japanese"].count("<br><br>") == 1
+    assert built["Sentence_English"] == "I forgot my homework. [regret]<br><br>I ate it all."
 
 
 # DoJG is parsed at build time; the app only reads the result.
@@ -149,3 +160,50 @@ def test_markup_and_padding_come_off_an_example():
 def test_a_multi_rule_formation_reaches_the_card_as_breaks():
     point = dict(SHIMAU, formation="Verb + しまう\nVerb + ちゃう")
     assert build(point)["Formation"] == "Verb + しまう<br>Verb + ちゃう"
+
+
+def test_a_point_is_taken_whatever_its_placeholders():
+    names = ["～せい", "～おかげ", "せいか", "に"]
+    assert grammar.taken("せいで", names) == ["～せい"]
+    assert grammar.taken("～せいで", ["せいでも"]) == ["せいでも"]
+
+
+def test_the_first_of_a_repeated_heading_wins():
+    body = "意味\n～が原因で\n例文\n雨のせいで寒い。\n「せい」シリーズ\n意味\n他の文型"
+    found = build_grammar.headed(body, r"(?m)^(意味|例文)\s*$")
+    assert found["意味"] == "～が原因で"
+
+
+def test_a_usage_in_the_title_becomes_each_examples_nuance():
+    record = [""] * 8
+    record[build_grammar.EXPRESSION] = "〜くらい③（程度）"
+    record[build_grammar.CONTENT] = [
+        {"type": "structured-content", "content": [
+            "〜くらい③（程度）｜日本語能力試験　JLPT　N３\n【意味】\n程度を言う\n",
+            {"tag": "a", "href": "https://example.com/kurai", "content": "link"},
+        ]}
+    ]
+    sections = {"意味": "程度を言う"}
+    built = build_grammar.japanese(
+        "絵でわかる", record, sections, "程度を言う", "", [{"jp": "涙が出るくらいうれしい", "en": ""}]
+    )
+    assert built["grammar"] == "〜くらい"
+    assert built["level"] == "N3"
+    assert built["examples"][0]["note"] == "程度"
+    assert built["explanations"][0]["url"] == "https://example.com/kurai"
+
+
+def test_the_point_spelled_as_asked_comes_first(monkeypatch):
+    mentions = dict(SHIMAU, grammar="ようだ", pattern="ようだ", kana="ようだ",
+                    explanations=[{"meaning": "～によって違う"}])
+    yotte = dict(SHIMAU, grammar="によって", pattern="によって", kana="によって")
+    monkeypatch.setattr(grammar, "POINTS", [mentions, yotte])
+    assert grammar.search("～によって") == [yotte, mentions]
+
+
+def test_the_formation_leads_with_the_japanese_one():
+    point = dict(SHIMAU, explanations=[
+        {"meaning": "", "formation": "Vて＋しまう"},
+        {"meaning": "", "formation": "Vて＋しまう／ちゃう"},
+    ])
+    assert build(point)["Formation"] == "Vて＋しまう<br><br>Verb て-form + しまう"

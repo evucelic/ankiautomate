@@ -1,184 +1,436 @@
+/* Catppuccin Latte, the light side of the Mocha palette the grammar card is drawn in. */
 :root {
-  --paper: #faf7f2;
-  --ink: #23201c;
-  --faint: #7d766c;
-  --rule: #ded7cb;
-  --accent: #1f3d6b;
-  --alarm: #8f2f1d;
+  --base: #eff1f5;
+  --mantle: #e6e9ef;
+  --crust: #dce0e8;
+  --surface: #ccd0da;
+  --overlay: #9ca0b0;
+  --text: #4c4f69;
+  --subtext: #5c5f77;
+  --blue: #1e66f5;
+  --blue-ink: #1a55cc;
+  --tint: rgb(30 102 245 / 0.12);
+  --red: #d20f39;
+  --field: #fff;
+
+  /* Japanese to read is set as in a school textbook; Japanese to edit, in a clear gothic. */
+  --jp-read: "UD Digi Kyokasho NP", "UD デジタル 教科書体 NP", "Klee", "Yu Gothic", sans-serif;
+  --jp-edit: "BIZ UDPGothic", "BIZ UDPゴシック", "Hiragino Sans", "Yu Gothic UI", sans-serif;
+  --ui: "Segoe UI", system-ui, sans-serif;
+
+  --pad: clamp(1.25rem, 2.6vw, 2.5rem);
+  color-scheme: light;
 }
+
+* { scrollbar-width: thin; scrollbar-color: var(--overlay) transparent; }
 
 body {
-  max-width: 42rem;
-  margin: 0 auto 5rem;
-  padding: 0 1.5rem;
-  background: var(--paper);
-  color: var(--ink);
-  font: 1rem/1.55 system-ui, sans-serif;
+  margin: 0;
+  background: var(--base);
+  color: var(--text);
+  font: 0.9375rem/1.55 var(--ui);
 }
 
-[lang="ja"] {
-  font-family: "Yu Gothic", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+[lang="ja"] { font-family: var(--jp-read); }
+input[lang="ja"], textarea[lang="ja"] { font-family: var(--jp-edit); }
+
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* Two panes: finding on the left, the card on the right. Each scrolls on its own. */
+
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 
-header {
+#flow { display: flex; flex-direction: column; }
+
+/* On wide screens each pane's content keeps to the seam between them. */
+#flow > header, #flow > .pane-body {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 44rem;
+  margin-left: auto;
+  padding-inline: var(--pad);
+}
+
+#flow > .pane-body {
+  flex: 1;
   display: flex;
-  align-items: baseline;
+  flex-direction: column;
+  padding-bottom: var(--pad);
+}
+
+aside {
+  background: var(--mantle);
+  border-left: 1px solid var(--surface);
+}
+
+aside > .pane-body {
+  box-sizing: border-box;
+  max-width: 46rem;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--pad) var(--pad);
+}
+
+@media (min-width: 60rem) {
+  body {
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  main { flex: 1; min-height: 0; }
+  .pane { overflow-y: auto; scrollbar-gutter: stable; }
+}
+
+@media (max-width: 59.99rem) {
+  main { grid-template-columns: minmax(0, 1fr); }
+  aside { border-left: 0; border-top: 1px solid var(--surface); }
+  #flow > header, #flow > .pane-body { max-width: none; }
+}
+
+/* The search stays put while results scroll beneath it. */
+
+#flow > header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--base);
+  padding-top: 1.25rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--surface);
+}
+
+.masthead {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  flex-wrap: wrap;
-  padding: 2rem 0 0.7rem;
-  border-bottom: 1px solid var(--ink);
+  margin-bottom: 0.9rem;
 }
 
-h1 {
-  font-size: 1.4rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+h1 { font-size: 1.0625rem; font-weight: 600; margin: 0; }
+
+.switch {
+  display: inline-flex;
   margin: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--crust);
 }
 
-header span { display: flex; gap: 1rem; flex-wrap: wrap; }
-header label { color: var(--faint); font-size: 0.9rem; }
-
-h2 {
-  font-size: 1.05rem;
-  font-weight: 600;
-  margin: 0 0 0.15rem;
+.switch legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
+
+.switch input { position: absolute; opacity: 0; }
+
+.switch span {
+  display: block;
+  padding: 0.2rem 0.85rem;
+  border-radius: 3px;
+  font-size: 0.875rem;
+  color: var(--subtext);
+  cursor: pointer;
+}
+
+.switch input:checked + span { background: var(--field); color: var(--text); }
+
+.switch input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 1px; }
+
+#word { font-size: 1.25rem; padding: 0.45rem 0.75rem; }
+
+/* Steps. */
 
 section { margin-top: 2rem; }
 
-.hint {
-  color: var(--faint);
-  font-size: 0.88rem;
-  font-style: italic;
-  margin: 0 0 0.5rem;
-}
+h2 { font-size: 1rem; font-weight: 600; margin: 0 0 0.15rem; }
+
+.hint { color: var(--subtext); font-size: 0.8125rem; margin: 0 0 0.5rem; }
+
+#preferences { margin-top: auto; padding-top: 2.5rem; }
+#preferences h2 { color: var(--subtext); font-size: 0.875rem; }
+
+.placeholder { color: var(--subtext); font-size: 0.875rem; text-align: center; }
+
+#flow-placeholder { margin: 3rem 0 0; }
+#flow:has(.step:not([hidden])) #flow-placeholder { display: none; }
+
+#card-placeholder { margin: auto 0; }
+
+aside:has(#step-review:not([hidden]), #done:not([hidden])) #card-placeholder { display: none; }
+
+/* Controls. */
 
 input, textarea, select, button { font: inherit; color: inherit; }
 
 input, textarea, select {
-  background: #fff;
-  border: 1px solid var(--rule);
-  border-radius: 2px;
-  padding: 0.3rem 0.45rem;
+  background: var(--field);
+  border: 1px solid var(--surface);
+  border-radius: 3px;
+  padding: 0.3rem 0.5rem;
 }
 
-input:focus, textarea:focus, select:focus {
-  outline: 1px solid var(--accent);
-  border-color: var(--accent);
-}
-
-textarea { min-height: 3.2rem; resize: vertical; }
+input:focus, textarea:focus, select:focus { border-color: var(--blue); outline: 1px solid var(--blue); }
 
 form { display: flex; gap: 0.5rem; }
-form input { flex: 1; }
+form input { flex: 1; min-width: 0; }
 
 button {
-  background: none;
-  border: 1px solid var(--rule);
-  border-radius: 2px;
+  background: var(--base);
+  border: 1px solid var(--surface);
+  border-radius: 3px;
   padding: 0.3rem 0.9rem;
-  color: var(--faint);
   cursor: pointer;
 }
 
-button:hover { color: var(--ink); border-color: var(--faint); }
+button:hover { border-color: var(--overlay); }
 
-#submit {
-  margin-top: 1.4rem;
-  border-color: var(--accent);
-  color: var(--accent);
-  padding: 0.45rem 1.6rem;
+#submit { background: var(--text); border-color: var(--text); color: var(--base); }
+#submit:hover { background: #3a3c52; }
+
+button.more {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--blue-ink);
+  font-size: 0.875rem;
 }
 
-#submit:hover { background: var(--accent); color: var(--paper); }
+button.more:hover { text-decoration: underline; }
+#step-grammar .more { display: block; margin-top: 0.7rem; }
 
-/* Pickers read as a list on a page, not as cards in a grid. */
+form.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.5rem 0.8rem;
+  align-items: end;
+}
+
+form.grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.8125rem;
+  color: var(--subtext);
+}
+
+form.grid input { font-size: 0.9375rem; color: var(--text); }
+form.grid button { justify-self: start; grid-column: 1 / -1; }
+#own-sentence-form { grid-template-columns: 1fr; }
+
+details { margin-top: 0.7rem; }
+summary { cursor: pointer; color: var(--subtext); font-size: 0.875rem; }
+details[open] > summary { margin-bottom: 0.5rem; }
+
+/* Pickers are lists on the page; the pane does the scrolling. */
 
 .picker {
   list-style: none;
+  margin: 0.75rem 0 0;
   padding: 0;
-  margin: 0.5rem 0 0;
-  max-height: 24rem;
-  overflow-y: auto;
+  border-top: 1px solid var(--surface);
 }
 
 .picker li {
-  padding: 0.45rem 0.7rem 0.55rem;
-  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0.75rem 0.65rem;
+  border-bottom: 1px solid var(--surface);
   cursor: pointer;
 }
 
-.picker li:last-child { border-bottom: 1px solid var(--rule); }
-.picker li:hover { background: #f2ece1; }
+.picker li:hover { background: var(--mantle); }
+.picker .new-entry { margin-top: 0.9rem; border-top: 1px solid var(--surface); }
 
-.picker .new-entry { border-top: 1px solid var(--ink); }
+.picker .chosen, .picker .chosen:hover { background: var(--tint); }
 
-.picker .chosen, .picker .chosen:hover {
-  background: #eee7da;
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-
-.picker .empty { color: var(--faint); font-style: italic; cursor: default; }
+.picker .empty { color: var(--subtext); cursor: default; }
 .picker .empty:hover { background: none; }
 
-.picker b { font-size: 1.2rem; font-weight: 600; }
-.reading { margin-left: 0.55rem; color: var(--faint); }
+.picker b { font: 700 1.3rem/1.4 var(--jp-read); }
+.picker div[lang="ja"] { font-size: 1.0625rem; }
+
+#grammar-points.settled li:not(.chosen) { display: none; }
+#grammar-points.settled ~ #own-point { display: none; }
+
+.reading { margin-left: 0.55rem; color: var(--subtext); }
 
 .pos, .en {
   display: block;
-  font-size: 0.85rem;
-  color: var(--faint);
+  font-size: 0.8125rem;
+  color: var(--subtext);
 }
 
-.pos { font-style: italic; }
 .en { margin-top: 0.1rem; }
+.en.missing { font-style: italic; color: var(--overlay); }
 
-.badge {
-  margin-left: 0.55rem;
-  font-size: 0.7rem;
-  font-family: system-ui, sans-serif;
-  color: var(--accent);
-  border: 1px solid var(--accent);
-  border-radius: 2px;
-  padding: 0 0.25rem;
-  vertical-align: middle;
-}
+.badge { margin-left: 0.6rem; color: var(--overlay); font: 0.75rem var(--ui); }
 
-/* The card itself. */
-
-#fields label { display: block; margin-top: 0.8rem; }
-
-#fields span {
-  display: block;
-  font-size: 0.8rem;
-  color: var(--faint);
-}
-
-#fields input, #fields textarea {
-  display: block;
-  width: 100%;
-  margin-top: 0.1rem;
-}
+/* A point with a Japanese explanation. */
+.explained { margin-left: 0.5rem; color: var(--blue-ink); font-weight: 700; font-size: 0.875rem; }
 
 #chips-row, #spellings-row { margin: 1rem 0 0; }
 #chips, #spellings { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+#chips button, #spellings button { padding: 0.1rem 0.5rem; }
+#chips button:hover { color: var(--red); border-color: var(--red); }
+#spellings .chosen { border-color: var(--blue); color: var(--blue-ink); background: var(--tint); }
 
-#chips button, #spellings button {
-  padding: 0.1rem 0.45rem;
-  border-radius: 2px;
-  color: var(--ink);
+/* The card. */
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
-#chips button:hover { color: var(--alarm); border-color: var(--alarm); }
-#spellings button:hover { color: var(--accent); border-color: var(--accent); }
+#step-review { padding-top: 1.25rem; margin-top: 0; }
 
-#spellings .chosen {
-  background: #eee7da;
-  border-color: var(--accent);
-  color: var(--accent);
+#sides {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 5px;
+  background: var(--crust);
 }
+
+#sides button {
+  border: 0;
+  background: none;
+  padding: 0.1rem 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--subtext);
+}
+
+#sides .chosen { background: var(--field); color: var(--text); border-radius: 3px; }
+
+#preview {
+  display: block;
+  width: 100%;
+  margin: 0.75rem 0 0.5rem;
+  border: 0;
+  border-radius: 4px;
+  background: var(--field);
+}
+
+#fields label { display: block; margin-top: 1rem; }
+
+#fields label > span {
+  display: block;
+  margin-bottom: 0.2rem;
+  font-size: 0.8125rem;
+  color: var(--subtext);
+}
+
+#fields textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
+  resize: vertical;
+  field-sizing: content;
+  font-size: 0.9375rem;
+}
+
+#fields .clear {
+  float: right;
+  border: 0;
+  padding: 0;
+  background: none;
+  font-size: 0.75rem;
+  color: var(--subtext);
+}
+
+#fields .clear:hover { color: var(--red); }
+
+/* What the Japanese dictionaries offer for a field. */
+
+.suggestions { margin-top: 0.3rem; font-size: 0.875rem; }
+.suggestions summary { font-size: 0.8125rem; }
+
+.suggestion {
+  padding: 0.45rem 0.65rem;
+  border-bottom: 1px solid var(--surface);
+  cursor: pointer;
+}
+
+.suggestion:hover { background: var(--base); }
+.suggestion .badge { margin-left: 0; }
+.suggestion > div { white-space: pre-line; margin-top: 0.15rem; }
+
+.suggestion .detail {
+  color: var(--subtext);
+  font-size: 0.8125rem;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.suggestion:hover .detail { -webkit-line-clamp: unset; }
+.suggestion a { font-size: 0.75rem; color: var(--blue-ink); }
+
+/* The examples a grammar card carries, each with its nuance. */
+
+#chosen-row { margin-top: 1rem; }
+#chosen { margin: 0; padding: 0; list-style: none; counter-reset: chosen; }
+
+#chosen li {
+  display: grid;
+  grid-template-columns: 1.4rem 1fr auto;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--surface);
+}
+
+#chosen li::before {
+  counter-increment: chosen;
+  content: counter(chosen) ".";
+  grid-row: span 3;
+  color: var(--overlay);
+}
+
+#chosen li > * { grid-column: 2; }
+#chosen span[lang="ja"] { font-size: 1.0625rem; }
+#chosen input { margin-top: 0.35rem; font-size: 0.875rem; }
+
+#chosen button {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: start;
+  border: 0;
+  background: none;
+  padding: 0 0.3rem;
+  color: var(--subtext);
+}
+
+#chosen button:hover { color: var(--red); }
+
+/* Deck and the add button stay in reach at the foot of the card. */
+
+#add-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.9rem;
+  margin: 1.75rem calc(-1 * var(--pad)) calc(-1 * var(--pad));
+  padding: 0.85rem var(--pad);
+  background: var(--mantle);
+  border-top: 1px solid var(--surface);
+}
+
+#add-bar label { color: var(--subtext); font-size: 0.875rem; }
+#add-bar select { margin-left: 0.4rem; color: var(--text); }
+#add-bar .warn { flex-basis: 100%; margin: 0; }
+#submit { margin-left: auto; padding: 0.45rem 1.4rem; }
 
 /* Preferences. */
 
@@ -195,23 +447,16 @@ button:hover { color: var(--ink); border-color: var(--faint); }
   display: flex;
   align-items: center;
   gap: 0.2rem;
-  border-bottom: 1px solid var(--rule);
   padding: 0 0.1rem;
+  border-bottom: 1px solid var(--surface);
 }
 
-.tags button { border: 0; padding: 0 0.15rem; }
-
-details { margin-top: 0.7rem; }
-summary { cursor: pointer; color: var(--faint); font-size: 0.92rem; }
-details form { margin-top: 0.6rem; }
+.tags button { border: 0; padding: 0 0.15rem; background: none; }
 
 /* Notices. */
 
-.warn, .ok {
-  border-left: 2px solid var(--alarm);
-  padding: 0.35rem 0.75rem;
-  margin: 0.8rem 0;
-  font-size: 0.92rem;
-}
-
-.ok { border-color: var(--accent); }
+.warn, .ok { margin: 0.6rem 0; font-size: 0.875rem; }
+.warn { color: var(--red); }
+#done { margin-top: 1.25rem; }
+#browse { margin-left: 0.6rem; }
+#health { margin: 0; padding: 0.5rem var(--pad); background: rgb(210 15 57 / 0.08); }

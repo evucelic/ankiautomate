@@ -2,6 +2,12 @@
 
 const LONG_SENTENCE = 40;
 const GLOSS = /<b>([^<[]*)\[([^\]]*)\]<\/b>/g;
+// Typed above a grammar card's Meaning and joined onto its first line on submit.
+const EXPLANATION = "Meaning (日本語)";
+// Grammar fields the Japanese dictionaries offer alternatives for, by what they call it.
+const SUGGESTED = { [EXPLANATION]: "meaning", Formation: "formation" };
+// Anki's furigana filter: a reading in brackets after the text it reads, as 暑[あつ].
+const RUBY = / ?([^ >]+?)\[(.+?)\]/g;
 
 const el = (id) => document.getElementById(id);
 let chosen = [];
@@ -9,10 +15,15 @@ let entry = null;
 let written = null;
 let searched = null;
 let point = null;
-let sentence = null;
+let sentences = [];
+let built = {};
+let builds = 0;
 let inputs = {};
+let templates = {};
+let side = "back";
 
-const isGrammar = () => el("note-type").value === "grammar";
+const noteType = () => document.querySelector('[name="note-type"]:checked').value;
+const isGrammar = () => noteType() === "grammar";
 const deckKey = () => (isGrammar() ? "deck-grammar" : "deck");
 
 async function api(path, options) {
@@ -49,10 +60,11 @@ function empty(message) {
 
 el("note-type").onchange = () => {
   reset();
-  el("query-heading").textContent = isGrammar() ? "Grammar" : "Word";
   el("word").placeholder = isGrammar() ? "てしまう" : "新聞";
-  el("custom").hidden = isGrammar();
-  el("custom-grammar").hidden = !isGrammar();
+  el("flow-placeholder").textContent = isGrammar()
+    ? "Look up a grammar point, in Japanese or English."
+    : "Look up a word, in kanji or kana.";
+  el("sentence-hint").hidden = !isGrammar();
   pickDeck();
   el("word").value = "";
   el("word").focus();
@@ -75,10 +87,18 @@ el("word-form").onsubmit = async (event) => {
   el("step-senses").hidden = false;
   replace(el("senses"), senses.length
     ? senses.map((row, index) => senseRow(row, senses[index - 1]))
-    : [empty(`Nothing in JMdict is spelled ${query}. Write it yourself instead.`)]);
+    : [empty(`Nothing in JMdict is spelled ${query}.`)]);
   el("custom-written").value = query;
   el("custom").open = !senses.length;
+  await guessReading();
 };
+
+async function guessReading() {
+  const word = el("custom-written").value.trim();
+  el("custom-reading").value = word ? await api(`/api/kana?q=${encodeURIComponent(word)}`) : "";
+}
+
+el("custom-written").onchange = guessReading;
 
 // A word JMdict does not have, or a form it does not list. The rest of the flow
 // reads these five keys, so a sense written by hand fits it.
@@ -86,7 +106,8 @@ el("custom-form").onsubmit = async (event) => {
   event.preventDefault();
   const word = el("custom-written").value.trim();
   if (!word) return;
-  reset();
+  entry = null;
+  for (const node of el("senses").children) node.classList.remove("chosen");
   chosen = [{
     seq: 0,
     kanji: word,
@@ -104,27 +125,22 @@ async function findGrammar(query) {
   el("step-grammar").hidden = false;
   replace(el("grammar-points"), points.length
     ? points.map(grammarRow)
-    : [empty(`No grammar point matches ${query}. Write it yourself instead.`)]);
-  el("custom-grammar-name").value = query;
-  el("custom-grammar").open = !points.length;
+    : [empty(`No grammar point matches ${query}.`)]);
+  // A point the database lacks starts as its name alone; the rest is written on the card.
+  el("own-point").textContent = `Write ${query} yourself`;
+  el("own-point").onclick = () => usePoint({
+    grammar: query,
+    meaning: "",
+    formation: "",
+    pattern: query.replace(/[～〜~]/g, ""),
+    examples: [],
+    explanations: [],
+  });
 }
 
-// A point the database does not have. The rest of the flow reads these keys,
-// so a point written by hand fits it.
-el("custom-grammar-form").onsubmit = async (event) => {
-  event.preventDefault();
-  const name = el("custom-grammar-name").value.trim();
-  if (!name) return;
-  reset();
-  await usePoint({
-    grammar: name,
-    meaning: el("custom-grammar-meaning").value.trim(),
-    formation: el("custom-grammar-formation").value.trim(),
-    level: "",
-    source: "",
-    pattern: name,
-    examples: [],
-  });
+el("change-point").onclick = () => {
+  el("grammar-points").classList.remove("settled");
+  el("change-point").hidden = true;
 };
 
 function grammarRow(row) {
@@ -140,24 +156,36 @@ function grammarRow(row) {
   source.textContent = row.source;
   const meaning = document.createElement("div");
   meaning.className = "en";
-  meaning.textContent = row.meaning;
-  item.append(name, level, source, meaning);
+  // A point only the Japanese dictionaries have is described in Japanese.
+  meaning.textContent = row.meaning || row.explanations[0]?.meaning || "";
+  item.append(name, level, source);
+  if (row.explanations.length) {
+    const mark = document.createElement("span");
+    mark.className = "explained";
+    mark.lang = "ja";
+    mark.title = "Has a Japanese explanation";
+    mark.textContent = "日";
+    item.append(mark);
+  }
+  item.append(meaning);
   item.onclick = () => usePoint(row, item);
   return item;
 }
 
 async function usePoint(row, item) {
   point = row;
-  sentence = null;
+  sentences = [];
+  drawChosen();
   for (const node of el("grammar-points").children) {
     node.classList.toggle("chosen", node === item);
   }
+  // The other results step aside until the point is changed.
+  el("grammar-points").classList.add("settled");
+  el("change-point").hidden = false;
   el("step-sentences").hidden = false;
   el("sentence-query").value = row.pattern;
   await findSentences(row.pattern);
-  api(`/api/duplicates?model=grammar&q=${encodeURIComponent(row.grammar)}`)
-    .then((existing) => show(el("dupe"), existing.length ? `${row.grammar} already has a note.` : ""))
-    .catch(() => show(el("dupe"), ""));
+  checkDuplicates(row.grammar);
   await buildFields();
 }
 
@@ -211,7 +239,7 @@ async function toggleSense(row) {
 
 async function useWord(forms) {
   replace(el("spellings"), forms.map(spellingChip));
-  el("spellings-row").hidden = false;
+  el("spellings-row").hidden = forms.length < 2;
   el("step-sentences").hidden = false;
   await useSpelling(forms[0]);
 }
@@ -232,13 +260,21 @@ async function useSpelling(form) {
   }
   el("sentence-query").value = form;
   await findSentences(form);
-  api(`/api/duplicates?model=${encodeURIComponent(el("note-type").value)}&q=${encodeURIComponent(form)}`)
-    .then((existing) => show(el("dupe"), existing.length ? `${form} already has a note.` : ""))
-    .catch(() => show(el("dupe"), ""));
+  checkDuplicates(form);
   await buildFields();
 }
 
-// The example, or none.
+function checkDuplicates(q) {
+  api(`/api/duplicates?model=${encodeURIComponent(noteType())}&q=${encodeURIComponent(q)}`)
+    .then((existing) => show(el("dupe"), existing.length ? `Already in Anki: ${existing.join(", ")}.` : ""))
+    .catch(() => show(el("dupe"), ""));
+}
+
+// The examples, one for a word, as many as the point has uses for grammar, or none.
+
+// The same Japanese may come with different translations, each its own example.
+const same = (a, b) => a.jp === b.jp && a.en === b.en;
+const has = (row) => sentences.some((picked) => same(picked, row));
 
 el("sentence-form").onsubmit = (event) => {
   event.preventDefault();
@@ -246,9 +282,17 @@ el("sentence-form").onsubmit = (event) => {
 };
 
 el("no-sentence").onclick = async () => {
-  sentence = null;
-  for (const item of el("sentences").children) item.classList.remove("chosen");
+  sentences = [];
+  drawChosen();
   await buildFields();
+};
+
+el("own-sentence-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const row = { jp: el("own-jp").value.trim(), en: el("own-en").value.trim(), from: "own" };
+  if (!row.jp) return;
+  el("own-jp").value = el("own-en").value = "";
+  if (!has(row)) await pickSentence(row);
 };
 
 async function findSentences(query) {
@@ -256,61 +300,215 @@ async function findSentences(query) {
   searched = query;
   const found = await api(`/api/sentences?q=${encodeURIComponent(query)}`);
   // A grammar point brings its own examples, sure to use it; Tatoeba matches follow.
-  const curated = isGrammar() && point ? point.examples.map((row) => sentenceRow(row, true)) : [];
-  const rows = [...curated, ...found.map((row) => sentenceRow(row))];
+  const curated = isGrammar() && point ? point.examples.map((row) => ({ ...row, from: "curated" })) : [];
+  const rows = [...curated, ...found.map((row) => ({ ...row, from: "Tatoeba" }))]
+    .filter((row, index, all) => all.findIndex((other) => same(other, row)) === index);
   replace(el("sentences"), rows.length
-    ? rows
+    ? rows.map(sentenceRow)
     : [empty(`No Tatoeba sentence uses ${query}. The card can go without one.`)]);
 }
 
-function sentenceRow(row, curated) {
+function sentenceRow(row) {
   const item = document.createElement("li");
   const jp = document.createElement("div");
   jp.lang = "ja";
   jp.textContent = row.jp;
-  if (curated) {
+  if (row.from === "curated") {
     const tag = document.createElement("span");
     tag.className = "badge";
-    tag.textContent = "curated";
+    tag.textContent = row.note ? `${row.source}（${row.note}）` : row.source;
     jp.append(tag);
   }
   const en = document.createElement("div");
+  en.className = row.en ? "en" : "en missing";
+  en.textContent = row.en || "no translation";
+  item.append(jp, en);
+  item.row = row;
+  item.classList.toggle("chosen", has(row));
+  item.onclick = () => pickSentence(row);
+  return item;
+}
+
+async function pickSentence(row) {
+  if (has(row)) sentences = sentences.filter((picked) => !same(picked, row));
+  else sentences = isGrammar() ? [...sentences, row] : [row];
+  drawChosen();
+  await buildFields();
+}
+
+function drawChosen() {
+  for (const node of el("sentences").children) {
+    node.classList.toggle("chosen", Boolean(node.row && has(node.row)));
+  }
+  el("chosen-row").hidden = !isGrammar() || !sentences.length;
+  replace(el("chosen"), sentences.map(chosenRow));
+}
+
+function chosenRow(row) {
+  const item = document.createElement("li");
+  const jp = document.createElement("span");
+  jp.lang = "ja";
+  jp.textContent = row.jp;
+  const drop = document.createElement("button");
+  drop.type = "button";
+  drop.title = "Take it off the card";
+  drop.textContent = "×";
+  drop.onclick = () => pickSentence(row);
+  const en = document.createElement("div");
   en.className = "en";
   en.textContent = row.en;
-  item.append(jp, en);
-  item.onclick = async () => {
-    sentence = row;
-    for (const node of el("sentences").children) node.classList.toggle("chosen", node === item);
-    await buildFields();
+  const note = document.createElement("input");
+  note.placeholder = "Nuance, shown as [nuance] after the translation";
+  note.value = row.note || "";
+  note.oninput = () => {
+    row.note = note.value;
+    buildFields();
   };
+  item.append(jp, drop, en, note);
   return item;
 }
 
 // The card.
 
 async function buildFields() {
-  const built = isGrammar()
-    ? await send("/api/grammar/fields", { point, sentence })
-    : await send("/api/fields", { senses: chosen, sentence, written });
+  // Nuances rebuild on every keystroke, so only the latest build may draw.
+  const mine = ++builds;
+  const fresh = isGrammar()
+    ? await send("/api/grammar/fields", { point, sentences })
+    : await send("/api/fields", { senses: chosen, sentence: sentences[0], written });
+  if (mine !== builds) return;
+  const explained = isGrammar() ? point.explanations.find((e) => e.meaning)?.meaning ?? "" : "";
+  const fields = isGrammar() ? { Grammar: fresh.Grammar, [EXPLANATION]: explained, ...fresh } : fresh;
   el("step-review").hidden = false;
   show(el("error"), "");
 
+  // A field keeps what was typed into it until what it is built from changes.
+  const typed = {};
+  for (const [name, box] of Object.entries(inputs)) {
+    if (built[name] === fields[name]) typed[name] = box.value;
+  }
+  built = fields;
   inputs = {};
-  replace(el("fields"), Object.entries(built).map(([name, value]) => {
+  replace(el("fields"), Object.entries(fields).flatMap(([name, value]) => {
     const row = document.createElement("label");
     const caption = document.createElement("span");
     caption.textContent = name;
-    const box = document.createElement(value.length > 40 ? "textarea" : "input");
-    box.value = value;
+    // Line breaks show as lines here and go back to <br> on submit.
+    const box = document.createElement("textarea");
+    box.value = typed[name] ?? value.replace(/<br\s*\/?>/gi, "\n");
+    box.rows = box.value.split("\n").length;
     box.lang = "ja";
     if (name === "Reading" || name === "Sentence_Japanese") box.oninput = drawChips;
+    box.addEventListener("input", preview);
     inputs[name] = box;
     row.append(caption, box);
-    return row;
+    if (name === EXPLANATION) {
+      box.placeholder = "Write one, or pick one below";
+      // The dictionaries below keep every explanation, so leaving one off loses nothing.
+      const clear = document.createElement("button");
+      clear.type = "button";
+      clear.className = "clear";
+      clear.textContent = "Clear";
+      clear.onclick = () => {
+        box.value = "";
+        box.dispatchEvent(new Event("input"));
+      };
+      caption.append(clear);
+    }
+    return [row, ...suggestions(name, box)];
   }));
 
   drawChips();
   warn();
+  preview();
+}
+
+// What the Japanese dictionaries say for a field, each a click away from filling it.
+function suggestions(name, box) {
+  const key = SUGGESTED[name];
+  if (!isGrammar() || !key) return [];
+  const seen = new Set();
+  const found = point.explanations.filter((e) => e[key] && !seen.has(e[key]) && seen.add(e[key]));
+  if (!found.length) return [];
+
+  const list = document.createElement("details");
+  list.className = "suggestions";
+  const summary = document.createElement("summary");
+  summary.textContent = `${found.length} from the dictionaries`;
+  list.append(summary, ...found.map((e) => {
+    const item = document.createElement("div");
+    item.className = "suggestion";
+    item.lang = "ja";
+    item.title = "Use this";
+    const source = document.createElement("span");
+    source.className = "badge";
+    source.textContent = e.usage ? `${e.source}（${e.usage}）` : e.source;
+    const text = document.createElement("div");
+    text.textContent = e[key];
+    item.append(source, text);
+    if (key === "meaning" && e.detail) {
+      const detail = document.createElement("div");
+      detail.className = "detail";
+      detail.textContent = e.detail;
+      item.append(detail);
+    }
+    if (e.url) {
+      const link = document.createElement("a");
+      link.href = e.url;
+      link.target = "_blank";
+      link.rel = "noreferrer";
+      link.textContent = "source";
+      link.onclick = (event) => event.stopPropagation();
+      item.append(link);
+    }
+    item.onclick = () => {
+      box.value = e[key];
+      box.dispatchEvent(new Event("input"));
+    };
+    return item;
+  }));
+  return [list];
+}
+
+for (const name of ["front", "back"]) {
+  el(`show-${name}`).onclick = () => {
+    side = name;
+    preview();
+  };
+}
+
+// The card as Anki will draw it, from the note type's own template and styling.
+async function preview() {
+  const model = noteType();
+  templates[model] ??= await api(`/api/template?model=${encodeURIComponent(model)}`).catch(() => null);
+  const card = templates[model];
+  const frame = el("preview");
+  el("preview").hidden = el("sides").hidden = !card;
+  el("show-front").classList.toggle("chosen", side === "front");
+  el("show-back").classList.toggle("chosen", side === "back");
+  if (!card || el("step-review").hidden) return;
+
+  const values = fieldValues();
+  const doc = frame.contentDocument;
+  doc.querySelector("style").textContent = card.css;
+  // Anki draws a card inside #qa, the one child a card's own layout sees.
+  const front = render(card.front, values);
+  const html = side === "front" ? front : render(card.back, { ...values, FrontSide: front });
+  doc.body.innerHTML = `<div id="qa">${html}</div>`;
+  // Measured at no height, so a card styled to fill the window fits its content instead.
+  frame.style.height = "0";
+  frame.style.height = `${doc.documentElement.scrollHeight}px`;
+}
+
+function render(template, values) {
+  return template
+    .replace(/{{([#^])\s*(.+?)\s*}}([\s\S]*?){{\/\s*\2\s*}}/g, (_, kind, name, inner) =>
+      (Boolean(values[name]) === (kind === "#") ? inner : ""))
+    .replace(/{{(.+?)}}/g, (_, tag) => {
+      const filters = tag.split(":").map((part) => part.trim());
+      const value = values[filters.pop()] ?? "";
+      return filters.includes("furigana") ? value.replace(RUBY, "<ruby><rb>$1</rb><rt>$2</rt></ruby>") : value;
+    });
 }
 
 function drawChips() {
@@ -332,34 +530,42 @@ function drawChips() {
 
 function warn() {
   const messages = [];
-  if (!sentence) messages.push("No example sentence; those fields stay empty.");
-  else {
-    if (isGrammar()) {
-      // A Tatoeba match is literal, so the pattern may appear by coincidence.
-      if (!point.examples.includes(sentence)) {
-        messages.push("A Tatoeba match; check it really uses the grammar.");
-      }
-      if (!sentence.en) messages.push("This example has no translation; Sentence_English stays empty.");
-    } else if (searched !== written) {
-      // Examples match the word in any inflection, so only the query says whose they are.
-      messages.push(`This example was searched for as ${searched}.`);
-    }
-    if (sentence.jp.length > LONG_SENTENCE) messages.push("The sentence is long for a card.");
+  const tatoeba = sentences.filter((row) => row.from === "Tatoeba");
+  if (!sentences.length) messages.push("No example sentence; those fields stay empty.");
+  if (isGrammar()) {
+    // A Tatoeba match is literal, so the pattern may appear by coincidence.
+    if (tatoeba.length) messages.push("Check the Tatoeba matches really use the grammar.");
+    if (sentences.some((row) => !row.en)) messages.push("An example has no translation.");
+  } else if (tatoeba.length && searched !== written) {
+    // Examples match the word in any inflection, so only the query says whose they are.
+    messages.push(`This example was searched for as ${searched}.`);
   }
+  if (sentences.some((row) => row.jp.length > LONG_SENTENCE)) messages.push("A sentence is long for a card.");
   show(el("notes"), messages.join(" "));
 }
 
-el("submit").onclick = async () => {
+function fieldValues() {
   const values = Object.fromEntries(
-    Object.entries(inputs).map(([name, box]) => [name, box.value.trim()]),
+    Object.entries(inputs).map(([name, box]) => [name, box.value.trim().replaceAll("\n", "<br>")]),
   );
+  if (isGrammar()) {
+    values.Meaning = [values[EXPLANATION], values.Meaning].filter(Boolean).join("<br>");
+    delete values[EXPLANATION];
+  }
+  return values;
+}
+
+el("submit").onclick = async () => {
+  const values = fieldValues();
   if (!el("deck").value) return show(el("error"), "Choose a deck.");
 
   const deck = el("deck").value;
   try {
-    const added = await send("/api/note", { deck, model: el("note-type").value, fields: values });
+    const added = await send("/api/note", { deck, model: noteType(), fields: values });
     reset();
-    show(el("done"), `Added ${values["Vocabulary-Kanji"] || values["Grammar"]} to ${deck}.`);
+    el("done-text").textContent = `Added ${values["Vocabulary-Kanji"] || values["Grammar"]} to ${deck}.`;
+    el("browse").onclick = () => send("/api/browse", { id: added.id });
+    el("done").hidden = false;
     el("word").value = "";
     el("word").focus();
   } catch (failure) {
@@ -373,11 +579,14 @@ function reset() {
   written = null;
   searched = null;
   point = null;
-  sentence = null;
+  sentences = [];
+  built = {};
   inputs = {};
-  el("spellings-row").hidden = true;
+  el("spellings-row").hidden = el("chosen-row").hidden = el("change-point").hidden = true;
+  el("grammar-points").classList.remove("settled");
   for (const id of ["step-grammar", "step-senses", "step-sentences", "step-review"]) el(id).hidden = true;
-  for (const id of ["dupe", "notes", "error", "done"]) show(el(id), "");
+  for (const id of ["dupe", "notes", "error"]) show(el(id), "");
+  el("done").hidden = true;
 }
 
 // Preferences.
@@ -433,6 +642,12 @@ function drawReadings(readings) {
 window.onunhandledrejection = (event) => show(el("health"), event.reason.message);
 
 (async function start() {
+  // A standards-mode document the preview redraws in place.
+  const doc = el("preview").contentDocument;
+  doc.open();
+  doc.write('<!doctype html><html><head><base target="_blank"><style></style></head><body class="card"></body></html>');
+  doc.close();
+
   try {
     const health = await api("/api/health");
     if (!health.anki) show(el("health"), health.detail);
