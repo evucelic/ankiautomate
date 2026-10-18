@@ -2,6 +2,8 @@ import httpx
 
 URL = "http://127.0.0.1:8765"
 UNREACHABLE = f"AnkiConnect unreachable on {URL}. Start Anki with the AnkiConnect add-on."
+# shared, a new client takes half a second
+CLIENT = httpx.Client(timeout=10)
 
 VOCAB = "Core 2000 type beat"
 GRAMMAR = "grammar"
@@ -35,8 +37,8 @@ MODELS = {
 
 def call(action, **params):
     try:
-        response = httpx.post(
-            URL, json={"action": action, "version": 6, "params": params}, timeout=10
+        response = CLIENT.post(
+            URL, json={"action": action, "version": 6, "params": params}
         ).json()
     except httpx.RequestError as e:
         raise RuntimeError(UNREACHABLE) from e
@@ -60,6 +62,22 @@ def missing_fields():
 
 def duplicates(model, value):
     return call("findNotes", query=f'note:"{model}" "{MODELS[model]["dupe"]}:{value}"')
+
+
+def template(model):
+    card = next(iter(call("modelTemplates", modelName=model).values()))
+    css = call("modelStyling", modelName=model)["css"]
+    return {"front": card["Front"], "back": card["Back"], "css": css}
+
+
+def browse(note):
+    call("guiBrowse", query=f"nid:{note}")
+
+
+def names(model):
+    field = MODELS[model]["dupe"]
+    notes = call("notesInfo", notes=call("findNotes", query=f'note:"{model}"'))
+    return [note["fields"][field]["value"] for note in notes]
 
 
 def next_index():

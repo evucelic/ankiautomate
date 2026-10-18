@@ -2,111 +2,139 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Card Creator</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <p id="health" class="warn" hidden></p>
 
-  <header>
-    <h1>Card Creator</h1>
-    <span>
-      <label>Note type <select id="note-type">
-        <option value="Core 2000 type beat">Vocabulary</option>
-        <option value="grammar">Grammar</option>
-      </select></label>
-      <label>Deck <select id="deck"></select></label>
-    </span>
-  </header>
+  <main>
+    <div id="flow" class="pane">
+      <header>
+        <div class="masthead">
+          <h1>Card Creator</h1>
+          <fieldset id="note-type" class="switch">
+            <legend>Note type</legend>
+            <label><input type="radio" name="note-type" value="Core 2000 type beat" checked><span>Vocabulary</span></label>
+            <label><input type="radio" name="note-type" value="grammar"><span>Grammar</span></label>
+          </fieldset>
+        </div>
+        <form id="word-form">
+          <input id="word" lang="ja" autocomplete="off" placeholder="新聞" aria-label="Look up" autofocus>
+          <button>Look up</button>
+        </form>
+      </header>
 
-  <section>
-    <h2 id="query-heading">Word</h2>
-    <form id="word-form">
-      <input id="word" lang="ja" autocomplete="off" placeholder="新聞" autofocus>
-      <button>Look up</button>
-    </form>
-    <details id="custom">
-      <summary>Write it myself</summary>
-      <form id="custom-form">
-        <input id="custom-written" lang="ja" autocomplete="off" placeholder="重ねって">
-        <input id="custom-reading" lang="ja" autocomplete="off" placeholder="かさねって">
-        <input id="custom-pos" autocomplete="off" placeholder="verb">
-        <input id="custom-gloss" autocomplete="off" placeholder="to pile up">
-        <button>Use this</button>
-      </form>
-    </details>
-    <details id="custom-grammar" hidden>
-      <summary>Write it myself</summary>
-      <form id="custom-grammar-form">
-        <input id="custom-grammar-name" lang="ja" autocomplete="off" placeholder="～てしまう">
-        <input id="custom-grammar-meaning" autocomplete="off" placeholder="to end up doing">
-        <input id="custom-grammar-formation" autocomplete="off" placeholder="Verb て-form + しまう">
-        <button>Use this</button>
-      </form>
-    </details>
-  </section>
+      <div class="pane-body">
+        <p id="flow-placeholder" class="placeholder">Look up a word, in kanji or kana.</p>
 
-  <section id="step-grammar" hidden>
-    <h2>Grammar point</h2>
-    <p class="hint">Pick the point the card should teach.</p>
-    <ol id="grammar-points" class="picker"></ol>
-  </section>
+        <section id="step-grammar" class="step" hidden>
+          <h2>Grammar point</h2>
+          <ol id="grammar-points" class="picker"></ol>
+          <button type="button" id="change-point" class="more" hidden>Change point</button>
+          <button type="button" id="own-point" class="more"></button>
+        </section>
 
-  <section id="step-senses" hidden>
-    <h2>Meaning</h2>
-    <p class="hint">Pick one, or several to put them all on the card.</p>
-    <ol id="senses" class="picker"></ol>
-    <div id="spellings-row" hidden>
-      <p class="hint">Click the spelling the card should teach.</p>
-      <div id="spellings"></div>
+        <section id="step-senses" class="step" hidden>
+          <h2>Meaning</h2>
+          <p class="hint">One, or several of the same word.</p>
+          <ol id="senses" class="picker"></ol>
+          <details id="custom">
+            <summary>Write it yourself</summary>
+            <form id="custom-form" class="grid">
+              <label>Spelling <input id="custom-written" lang="ja" autocomplete="off" placeholder="重ねって"></label>
+              <label>Reading <input id="custom-reading" lang="ja" autocomplete="off" placeholder="かさねって"></label>
+              <label>Part of speech <input id="custom-pos" autocomplete="off" placeholder="verb"></label>
+              <label>Meaning <input id="custom-gloss" autocomplete="off" placeholder="to pile up"></label>
+              <button>Use this</button>
+            </form>
+          </details>
+          <div id="spellings-row" hidden>
+            <p class="hint">Spelling on the card</p>
+            <div id="spellings"></div>
+          </div>
+        </section>
+
+        <section id="step-sentences" class="step" hidden>
+          <h2>Example</h2>
+          <p id="sentence-hint" class="hint" hidden>As many as the card should show.</p>
+          <form id="sentence-form">
+            <input id="sentence-query" lang="ja" autocomplete="off" aria-label="Search examples">
+            <button>Search</button>
+            <button type="button" id="no-sentence">No example</button>
+          </form>
+          <details id="own-sentence">
+            <summary>Write one yourself</summary>
+            <form id="own-sentence-form" class="grid">
+              <label>Japanese <input id="own-jp" lang="ja" autocomplete="off" placeholder="お酒を飲みすぎたせいで、頭が痛い。"></label>
+              <label>English <input id="own-en" autocomplete="off" placeholder="My head hurts from drinking too much."></label>
+              <button>Add</button>
+            </form>
+          </details>
+          <p id="dupe" class="warn" hidden></p>
+          <ol id="sentences" class="picker"></ol>
+        </section>
+
+        <section id="preferences">
+          <h2>Preferences</h2>
+          <details>
+            <summary>Words never given furigana</summary>
+            <form id="known-form">
+              <input id="known-word" lang="ja" autocomplete="off" placeholder="彼女">
+              <button>Add</button>
+            </form>
+            <ul id="known" class="tags"></ul>
+          </details>
+          <details>
+            <summary>Reading corrections</summary>
+            <form id="reading-form">
+              <input id="reading-word" lang="ja" autocomplete="off" placeholder="市場">
+              <input id="reading-kana" lang="ja" autocomplete="off" placeholder="いちば">
+              <button>Add</button>
+            </form>
+            <ul id="readings" class="tags"></ul>
+          </details>
+        </section>
+      </div>
     </div>
-  </section>
 
-  <section id="step-sentences" hidden>
-    <h2>Example</h2>
-    <form id="sentence-form">
-      <input id="sentence-query" lang="ja" autocomplete="off">
-      <button>Search</button>
-      <button type="button" id="no-sentence">No example</button>
-    </form>
-    <p id="dupe" class="warn" hidden></p>
-    <ol id="sentences" class="picker"></ol>
-  </section>
+    <aside class="pane">
+      <div class="pane-body">
+        <div id="done" class="ok" hidden>
+          <span id="done-text"></span>
+          <button type="button" id="browse" class="more">Show in Anki</button>
+        </div>
+        <p id="card-placeholder" class="placeholder">No card yet.</p>
 
-  <section id="step-review" hidden>
-    <h2>Card</h2>
-    <p id="notes" class="warn" hidden></p>
-    <div id="chips-row" hidden>
-      <p class="hint">Click a reading to drop it from this card.</p>
-      <div id="chips"></div>
-    </div>
-    <div id="fields"></div>
-    <p id="error" class="warn" hidden></p>
-    <button id="submit">Add to deck</button>
-  </section>
+        <section id="step-review" class="step" hidden>
+          <div class="card-head">
+            <h2>Card</h2>
+            <div id="sides" hidden>
+              <button type="button" id="show-front">Front</button>
+              <button type="button" id="show-back" class="chosen">Back</button>
+            </div>
+          </div>
+          <iframe id="preview" title="Card preview" hidden></iframe>
+          <p id="notes" class="warn" hidden></p>
+          <div id="chosen-row" hidden>
+            <ol id="chosen"></ol>
+          </div>
+          <div id="chips-row" hidden>
+            <p class="hint">Click a reading to remove it.</p>
+            <div id="chips"></div>
+          </div>
+          <div id="fields"></div>
 
-  <p id="done" class="ok" hidden></p>
-
-  <section>
-    <h2>Preferences</h2>
-    <details>
-      <summary>Words never given furigana</summary>
-      <form id="known-form">
-        <input id="known-word" lang="ja" autocomplete="off" placeholder="彼女">
-        <button>Add</button>
-      </form>
-      <ul id="known" class="tags"></ul>
-    </details>
-    <details>
-      <summary>Reading corrections</summary>
-      <form id="reading-form">
-        <input id="reading-word" lang="ja" autocomplete="off" placeholder="市場">
-        <input id="reading-kana" lang="ja" autocomplete="off" placeholder="いちば">
-        <button>Add</button>
-      </form>
-      <ul id="readings" class="tags"></ul>
-    </details>
-  </section>
+          <div id="add-bar">
+            <p id="error" class="warn" hidden></p>
+            <label>Deck <select id="deck"></select></label>
+            <button id="submit">Add to deck</button>
+          </div>
+        </section>
+      </div>
+    </aside>
+  </main>
 
   <script src="app.js"></script>
 </body>

@@ -30,27 +30,58 @@ POINTS = json.loads(DATA.read_text(encoding="utf-8")) if DATA.exists() else []
 
 def search(q):
     q = q.lower()
-    kana = furigana.sentence_kana(q)
-    return [
+    literal = furigana.sentence_kana(pattern(q))
+
+    def rank(point):
+        if point["kana"] == literal:
+            return 0
+        if point["kana"].startswith(literal):
+            return 1
+        return 2 if literal in point["kana"] else 3
+
+    found = [
         point
         for point in POINTS
         if q in point["grammar"].lower()
         or q in point["pattern"]
         or q in point["meaning"].lower()
-        or kana in point["kana"]
+        or (literal and literal in point["kana"])
+        or any(q in e["meaning"] for e in point["explanations"])
     ]
+    return sorted(found, key=rank)
+
+
+def taken(name, names):
+    """Compares without placeholders, so ～せい matches せいで."""
+    literal = pattern(name)
+    found = []
+    for other in names:
+        text = pattern(other)
+        if min(len(text), len(literal)) > 1 and (text in literal or literal in text):
+            found.append(other)
+    return found
 
 
 def lines(written):
     return written.replace("\n", "<br>")
 
 
-def build(point, sentence=None, known=(), overrides=None):
-    japanese = sentence["jp"] if sentence else ""
+def english(sentence):
+    """With the nuance in brackets."""
+    note = sentence.get("note", "").strip()
+    return " ".join(filter(None, [sentence["en"], note and f"[{note}]"]))
+
+
+def build(point, sentences=(), known=(), overrides=None):
+    """The nth translation belongs to the nth sentence."""
+    japanese = [e["formation"] for e in point.get("explanations", ()) if e.get("formation")]
+    formation = dict.fromkeys(filter(None, [*japanese[:1], point["formation"]]))
     return {
         "Grammar": point["grammar"],
         "Meaning": lines(point["meaning"]),
-        "Sentence_Japanese": furigana.sentence_markup(japanese, known, overrides),
-        "Sentence_English": sentence["en"] if sentence else "",
-        "Formation": lines(point["formation"]),
+        "Sentence_Japanese": "<br><br>".join(
+            furigana.sentence_markup(s["jp"], known, overrides) for s in sentences
+        ),
+        "Sentence_English": "<br><br>".join(english(s) for s in sentences),
+        "Formation": lines("\n\n".join(formation)),
     }
