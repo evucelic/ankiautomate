@@ -1,3 +1,7 @@
+"""Downloads Bunpro's grammar library to data/bunpro.json, one point at a time, which takes
+a while.
+"""
+
 import json
 import re
 import sys
