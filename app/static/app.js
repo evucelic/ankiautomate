@@ -60,10 +60,10 @@ function empty(message) {
 
 el("note-type").onchange = () => {
   reset();
-  el("word").placeholder = isGrammar() ? "てしまう" : "新聞";
+  el("word").placeholder = isGrammar() ? "てしまう, te shimau" : "新聞, shinbun";
   el("flow-placeholder").textContent = isGrammar()
-    ? "Look up a grammar point, in Japanese or English."
-    : "Look up a word, in kanji or kana.";
+    ? "Look up a grammar point, in Japanese, romaji or English."
+    : "Look up a word, in kanji, kana or romaji.";
   el("sentence-hint").hidden = !isGrammar();
   pickDeck();
   el("word").value = "";

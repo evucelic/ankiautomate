@@ -4,7 +4,7 @@ import json
 import re
 from pathlib import Path
 
-from app import furigana
+from app import furigana, romaji
 
 DATA = Path("data/grammar.json")
 
@@ -34,15 +34,15 @@ def search(q):
     """Points whose name, pattern or meaning contains `q`, case-insensitively.
 
     The query and the patterns also meet as kana, so きらいがある finds a point
-    spelled 嫌いがある and the other way round. Meanings include the Japanese
-    explanations, so 原因 finds せいで.
+    spelled 嫌いがある and the other way round, and so does romaji: yotte finds
+    によって. Meanings include the Japanese explanations, so 原因 finds せいで.
 
     The point spelled as asked comes first, then those starting with it, then
     those containing it, then the ones only their meaning matched.
     """
     q = q.lower()
     # As kana and without placeholders, so ～せい and 嫌い meet せいで and きらい.
-    literal = furigana.sentence_kana(pattern(q))
+    literal = romaji.kana(q) or furigana.sentence_kana(pattern(q))
 
     def rank(point):
         if point["kana"] == literal:

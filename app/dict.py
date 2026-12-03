@@ -2,6 +2,8 @@
 
 import sqlite3
 
+from app import romaji
+
 DB = sqlite3.connect("file:data/jp.db?mode=ro", uri=True, check_same_thread=False)
 DB.row_factory = sqlite3.Row
 
@@ -22,8 +24,14 @@ def lookup(word):
 
     Ranked by how common the spelling is, then by whether it is the entry's
     headword rather than a secondary spelling of a different word.
+
+    Romaji is looked up as kana, so shinbun finds 新聞 and kaado カード.
     """
-    return [dict(row) for row in DB.execute(QUERY, {"word": word})]
+    for form in romaji.spellings(word) or [word]:
+        rows = DB.execute(QUERY, {"word": form}).fetchall()
+        if rows:
+            return [dict(row) for row in rows]
+    return []
 
 
 def spellings(seq):
