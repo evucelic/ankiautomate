@@ -1,10 +1,13 @@
 """Tokenize Japanese text and emit Anki furigana markup."""
 
 import re
+import threading
 
 from sudachipy import Dictionary, SplitMode
 
 TOKENIZER = Dictionary(dict="core").create()
+# The tokenizer serves one call at a time, and requests arrive on several threads.
+LOCK = threading.Lock()
 
 # CJK ideographs, plus the 々 repeat mark, which sits outside the block.
 IDEOGRAPHS = "一-鿿々"
@@ -23,7 +26,9 @@ def tokens(text, overrides=None):
     """
     overrides = overrides or {}
     out = []
-    for m in TOKENIZER.tokenize(text, SplitMode.C):
+    with LOCK:
+        morphemes = TOKENIZER.tokenize(text, SplitMode.C)
+    for m in morphemes:
         surface, base = m.surface(), m.dictionary_form()
         kana = overrides.get(surface) or overrides.get(base) or m.reading_form()
         out.append((surface, kana, base))
@@ -37,15 +42,17 @@ def index_forms(text):
     and 重ねる all give 重ねる. The A-mode split keeps 新聞社 findable as 新聞.
     """
     out = set()
-    for m in TOKENIZER.tokenize(text, SplitMode.C):
-        out.add(m.normalized_form())
-        out.update(part.normalized_form() for part in m.split(SplitMode.A))
+    with LOCK:
+        for m in TOKENIZER.tokenize(text, SplitMode.C):
+            out.add(m.normalized_form())
+            out.update(part.normalized_form() for part in m.split(SplitMode.A))
     return out
 
 
 def index_form(word):
     """The form `word` is indexed under, None when it is more than one token."""
-    found = TOKENIZER.tokenize(word, SplitMode.C)
+    with LOCK:
+        found = TOKENIZER.tokenize(word, SplitMode.C)
     return found[0].normalized_form() if len(found) == 1 else None
 
 
