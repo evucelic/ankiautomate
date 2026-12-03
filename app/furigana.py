@@ -1,10 +1,13 @@
 """Splits Japanese text and adds furigana in Anki's format."""
 
 import re
+import threading
 
 from sudachipy import Dictionary, SplitMode
 
 TOKENIZER = Dictionary(dict="core").create()
+# the tokenizer handles one call at a time
+LOCK = threading.Lock()
 
 # kanji, and 々, which is outside that range
 IDEOGRAPHS = "一-鿿々"
@@ -15,7 +18,9 @@ RUNS = re.compile(f"[{IDEOGRAPHS}]+|[^{IDEOGRAPHS}]+")
 def tokens(text, overrides=None):
     overrides = overrides or {}
     out = []
-    for m in TOKENIZER.tokenize(text, SplitMode.C):
+    with LOCK:
+        morphemes = TOKENIZER.tokenize(text, SplitMode.C)
+    for m in morphemes:
         surface, base = m.surface(), m.dictionary_form()
         kana = overrides.get(surface) or overrides.get(base) or m.reading_form()
         out.append((surface, kana, base))
@@ -27,15 +32,17 @@ def index_forms(text):
     matter: 重ねて and かさねる both give 重ねる.
     """
     out = set()
-    for m in TOKENIZER.tokenize(text, SplitMode.C):
-        out.add(m.normalized_form())
-        out.update(part.normalized_form() for part in m.split(SplitMode.A))
+    with LOCK:
+        for m in TOKENIZER.tokenize(text, SplitMode.C):
+            out.add(m.normalized_form())
+            out.update(part.normalized_form() for part in m.split(SplitMode.A))
     return out
 
 
 def index_form(word):
     """None when it's more than one token."""
-    found = TOKENIZER.tokenize(word, SplitMode.C)
+    with LOCK:
+        found = TOKENIZER.tokenize(word, SplitMode.C)
     return found[0].normalized_form() if len(found) == 1 else None
 
 
