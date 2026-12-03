@@ -2,6 +2,8 @@
 
 import sqlite3
 
+from app import romaji
+
 DB = sqlite3.connect("file:data/jp.db?mode=ro", uri=True, check_same_thread=False)
 DB.row_factory = sqlite3.Row
 
@@ -16,7 +18,14 @@ FORMS = "SELECT text FROM forms WHERE seq = :seq ORDER BY rank, rowid"
 
 
 def lookup(word):
-    return [dict(row) for row in DB.execute(QUERY, {"word": word})]
+    """All entries with this spelling, so よむ gives 読む and 詠む, common ones first. Romaji works
+    too.
+    """
+    for form in romaji.spellings(word) or [word]:
+        rows = DB.execute(QUERY, {"word": form}).fetchall()
+        if rows:
+            return [dict(row) for row in rows]
+    return []
 
 
 def spellings(seq):

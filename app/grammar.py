@@ -4,7 +4,7 @@ import json
 import re
 from pathlib import Path
 
-from app import furigana
+from app import furigana, romaji
 
 DATA = Path("data/grammar.json")
 
@@ -29,8 +29,11 @@ POINTS = json.loads(DATA.read_text(encoding="utf-8")) if DATA.exists() else []
 
 
 def search(q):
+    """Searches names, patterns and meanings, in kana or romaji too, so きらい finds 嫌い and 原因
+    finds せいで. Exact matches come first, then the start, then the middle, then meanings.
+    """
     q = q.lower()
-    literal = furigana.sentence_kana(pattern(q))
+    literal = romaji.kana(q) or furigana.sentence_kana(pattern(q))
 
     def rank(point):
         if point["kana"] == literal:

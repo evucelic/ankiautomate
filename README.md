@@ -24,14 +24,15 @@ pull, run the same command: it redoes only what the pull changed.
 
 ## Using it
 
-**Vocabulary.** Look up a word, pick one or more meanings, the spelling and an example, click a
-reading to drop its furigana, **Add to deck**. Examples match any inflection, so 重ねる finds
+**Vocabulary.** Look up a word in kanji, kana or romaji, pick one or more meanings, the spelling
+and an example, click a reading to drop its furigana, **Add to deck**. Romaji reads as kana or,
+for a loanword, katakana, so kaado finds カード. Examples match any inflection, so 重ねる finds
 重ねて.
 
-**Grammar.** Look up a point in Japanese or English. Pick an example for each use it has and
-give each a nuance, which lands after the translation as `[原因]`. The Japanese explanation and
-接続 come from Japanese learner dictionaries; points that have them are marked 日, and every
-dictionary's version is a click away under its field.
+**Grammar.** Look up a point in Japanese, romaji or English. Pick an example for each use it
+has and give each a nuance, which lands after the translation as `[原因]`. The Japanese
+explanation and 接続 come from Japanese learner dictionaries; points that have them are marked
+日, and every dictionary's version is a click away under its field.
 
 The card on the right is drawn with the note type's own template. Anything the dictionaries
 lack can be written by hand, and words that never need furigana or have a wrong reading are

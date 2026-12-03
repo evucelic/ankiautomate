@@ -54,7 +54,7 @@ def points(monkeypatch):
     monkeypatch.setattr(grammar, "POINTS", [SHIMAU])
 
 
-@pytest.mark.parametrize("q", ["てしまう", "～てしまう", "Regret", "うっかり"])
+@pytest.mark.parametrize("q", ["てしまう", "～てしまう", "te shimau", "Regret", "うっかり"])
 def test_search_by_japanese_or_meaning(q):
     assert grammar.search(q) == [SHIMAU]
 
