@@ -14,7 +14,7 @@ def test_several_senses_are_numbered_onto_their_own_lines():
 
 
 def test_parts_of_speech_merge_without_repeating():
-    built = build([READ, RECITE], SENTENCE)
+    built = build([READ, RECITE], [SENTENCE])
     assert built["Vocabulary-Pos"] == "verb, transitive verb"
 
 
@@ -34,10 +34,18 @@ def test_without_a_sentence_those_fields_are_empty():
 
 
 def test_with_a_sentence_they_are_filled():
-    built = build([READ], SENTENCE)
+    built = build([READ], [SENTENCE])
     assert built["Expression"] == "彼は本を読む。"
     assert built["Sentence-English"] == "He reads a book."
     assert "<b>読[よ]</b>" in built["Reading"]
+
+
+def test_several_sentences_stand_a_blank_line_apart_in_step():
+    other = {"jp": "新聞を読む。", "en": "I read the paper."}
+    built = build([READ], [SENTENCE, other])
+    assert built["Expression"] == "彼は本を読む。<br><br>新聞を読む。"
+    assert built["Sentence-English"] == "He reads a book.<br><br>I read the paper."
+    assert built["Reading"].count("<br><br>") == 1
 
 
 def test_a_kana_only_entry_falls_back_to_its_reading():

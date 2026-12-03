@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import httpx
 
 URL = "http://127.0.0.1:8765"
@@ -5,15 +7,15 @@ UNREACHABLE = f"AnkiConnect unreachable on {URL}. Start Anki with the AnkiConnec
 # shared, a new client takes half a second
 CLIENT = httpx.Client(timeout=10)
 
-VOCAB = "Core 2000 type beat"
-GRAMMAR = "grammar"
-INDEX = "Optimized-Voc-Index"
+VOCAB = "Japanese vocabulary"
+GRAMMAR = "Japanese grammar"
+CARDS = Path("app/cards")
 
 # fields, the ones that can be empty, the one checked for duplicates, the card in app/web/cards, and how many
+# examples a review shows (blank for all)
 MODELS = {
     VOCAB: {
         "fields": (
-            INDEX,
             "Vocabulary-Kanji",
             "Vocabulary-Furigana",
             "Vocabulary-Kana",
@@ -23,14 +25,17 @@ MODELS = {
             "Reading",
             "Sentence-Kana",
             "Sentence-English",
+            "Shown",
         ),
-        "optional": ("Expression", "Reading", "Sentence-Kana", "Sentence-English"),
+        "optional": ("Expression", "Reading", "Sentence-Kana", "Sentence-English", "Shown"),
         "dupe": "Vocabulary-Kanji",
+        "card": "vocab",
     },
     GRAMMAR: {
-        "fields": ("Grammar", "Meaning", "Sentence_Japanese", "Sentence_English", "Formation"),
-        "optional": ("Sentence_Japanese", "Sentence_English"),
+        "fields": ("Grammar", "Meaning", "Sentence_Japanese", "Sentence_English", "Formation", "Shown"),
+        "optional": ("Sentence_Japanese", "Sentence_English", "Shown"),
         "dupe": "Grammar",
+        "card": "grammar",
     },
 }
 
@@ -51,6 +56,34 @@ def decks():
     return call("deckNames")
 
 
+def card(name):
+    script = f"<script>{(CARDS / 'random.js').read_text(encoding='utf-8')}</script>"
+    return {
+        side.title(): (CARDS / f"{name}-{side}.html").read_text(encoding="utf-8") + script
+        for side in ("front", "back")
+    }
+
+
+def install():
+    present = call("modelNames")
+    css = (CARDS / "card.css").read_text(encoding="utf-8")
+    for model, spec in MODELS.items():
+        templates = {"Recognition": card(spec["card"])}
+        if model not in present:
+            call(
+                "createModel",
+                modelName=model,
+                inOrderFields=list(spec["fields"]),
+                css=css,
+                cardTemplates=[{"Name": "Recognition", **templates["Recognition"]}],
+            )
+            continue
+        if call("modelTemplates", modelName=model) != templates:
+            call("updateModelTemplates", model={"name": model, "templates": templates})
+        if call("modelStyling", modelName=model)["css"] != css:
+            call("updateModelStyling", model={"name": model, "css": css})
+
+
 def missing_fields():
     present = call("modelNames")
     gaps = {}
@@ -61,7 +94,7 @@ def missing_fields():
 
 
 def duplicates(model, value):
-    return call("findNotes", query=f'note:"{model}" "{MODELS[model]["dupe"]}:{value}"')
+    return call("findNotes", query=f'"{MODELS[model]["dupe"]}:{value}"')
 
 
 def template(model):
@@ -76,14 +109,8 @@ def browse(note):
 
 def names(model):
     field = MODELS[model]["dupe"]
-    notes = call("notesInfo", notes=call("findNotes", query=f'note:"{model}"'))
+    notes = call("notesInfo", notes=call("findNotes", query=f'"{field}:_*"'))
     return [note["fields"][field]["value"] for note in notes]
-
-
-def next_index():
-    notes = call("notesInfo", notes=call("findNotes", query=f'note:"{VOCAB}"'))
-    used = (note["fields"][INDEX]["value"] for note in notes)
-    return max((int(value) for value in used if value.isdigit()), default=0) + 1
 
 
 def missing(model, fields):
@@ -100,9 +127,8 @@ def add_note(deck, model, fields):
     if blank:
         raise RuntimeError(f"empty fields: {', '.join(blank)}")
 
-    if INDEX in MODELS[model]["fields"]:
-        fields = {INDEX: str(next_index()), **fields}
-    note = {"deckName": deck, "modelName": model, "fields": fields}
+    # the page already warns about duplicates
+    note = {"deckName": deck, "modelName": model, "fields": fields, "options": {"allowDuplicate": True}}
     (verdict,) = call("canAddNotesWithErrorDetail", notes=[note])
     if not verdict["canAdd"]:
         raise RuntimeError(verdict["error"])

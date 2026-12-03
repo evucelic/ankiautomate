@@ -2,7 +2,7 @@ import pytest
 
 from app import anki
 
-FILLED = {name: "x" for name in anki.MODELS[anki.VOCAB]["fields"] if name != anki.INDEX}
+FILLED = {name: "x" for name in anki.MODELS[anki.VOCAB]["fields"]}
 GRAMMAR_FILLED = {name: "x" for name in anki.MODELS[anki.GRAMMAR]["fields"]}
 
 
@@ -40,3 +40,10 @@ def test_a_grammar_field_may_not_be_blank():
 def test_add_note_refuses_before_reaching_anki():
     with pytest.raises(RuntimeError, match="Vocabulary-Kanji"):
         anki.add_note("Default", anki.VOCAB, dict(FILLED, **{"Vocabulary-Kanji": ""}))
+
+
+def test_an_owned_card_draws_its_examples_on_both_sides():
+    for name in ("vocab", "grammar"):
+        sides = anki.card(name)
+        assert sides["Back"].count('id="answer"') == 1
+        assert all(side.endswith("</script>") for side in sides.values())
