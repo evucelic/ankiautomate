@@ -1,0 +1,14 @@
+<div class="sheet" data-shown="{{Shown}}">
+  <div lang="ja" class="word">{{Grammar}}</div>
+  <hr id="answer">
+  <div class="meaning prose">{{Meaning}}</div>
+  {{#Formation}}
+  <div class="formation prose">{{Formation}}</div>
+  {{/Formation}}
+  {{#Sentence_Japanese}}
+  <div class="example">
+    <div lang="ja" class="sentence examples">{{furigana:Sentence_Japanese}}</div>
+    <div class="translation examples">{{Sentence_English}}</div>
+  </div>
+  {{/Sentence_Japanese}}
+</div>

@@ -21,6 +21,7 @@ def unreachable(request, e):
 @app.get("/api/health")
 def health():
     try:
+        anki.install()
         return {"anki": True, "models": anki.missing_fields()}
     except RuntimeError as e:
         return {"anki": False, "detail": str(e)}
@@ -74,7 +75,7 @@ def find_grammar(q: str):
 def build_fields(body: dict):
     return fields.build(
         body["senses"],
-        body.get("sentence"),
+        body.get("sentences", ()),
         prefs.known(),
         prefs.readings(),
         body.get("written"),

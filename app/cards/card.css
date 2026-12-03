@@ -1,0 +1,69 @@
+/* The system's screen sans for English and Japanese alike. The parts of the card
+   stand between rules, and all text is in full ink. */
+.card {
+  --ground: #fff;
+  --ink: #1a1a1a;
+  --rule: #d4d4d4;
+  margin: 0;
+  padding: 2rem 1.25rem;
+  background: var(--ground);
+  color: var(--ink);
+  font: 1rem/1.6 "Segoe UI", Roboto, "Helvetica Neue", "Hiragino Sans", "Yu Gothic UI", Meiryo, "Noto Sans CJK JP", sans-serif;
+  text-align: center;
+}
+
+/* Two classes, to outrank AnkiDroid's own body.night_mode colours. */
+.card.nightMode, .card.night_mode {
+  --ground: #121212;
+  --ink: #e6e6e6;
+  --rule: #3c3c3c;
+  background: var(--ground);
+  color: var(--ink);
+}
+
+.sheet { max-width: 34rem; margin: 0 auto; }
+
+.word { font-size: 2.5rem; line-height: 1.5; }
+.pos { font-size: 0.8rem; }
+
+#answer { margin: 1.25rem 0; border: 0; border-top: 1px solid var(--rule); }
+
+.meaning { font-size: 1.1rem; }
+
+/* Grammar explanations run to paragraphs, so they read left-aligned. */
+.prose { text-align: left; }
+
+.formation, .example {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--rule);
+}
+
+/* The examples are one part, each a space below the last. */
+.example + .example { padding-top: 0; border-top: 0; }
+
+.formation { font-size: 0.95rem; }
+.sentence { font-size: 1.35rem; line-height: 2.1; word-break: auto-phrase; }
+.translation { font-size: 0.95rem; }
+
+/* Furigana markup bolds every glossed run; on the card it reads as plain text. */
+.word b, .sentence b { font-weight: inherit; }
+
+/* Furigana sits centred above its kanji, free to overhang its neighbours, so a
+   long reading never spaces the kanji apart. Placed this way it lays out alike in
+   every engine Anki and AnkiDroid run. */
+ruby { display: inline-block; position: relative; line-height: 1; }
+rt {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-bottom: 0.3em;
+  font-size: 0.5em;
+  line-height: 1;
+  white-space: nowrap;
+  font-feature-settings: "palt";
+}
+
+.links { margin-top: 2rem; font-size: 0.75rem; }
+.links a { margin: 0 0.5rem; color: inherit; }

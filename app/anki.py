@@ -1,5 +1,7 @@
 """AnkiConnect client."""
 
+from pathlib import Path
+
 import httpx
 
 URL = "http://127.0.0.1:8765"
@@ -7,17 +9,18 @@ UNREACHABLE = f"AnkiConnect unreachable on {URL}. Start Anki with the AnkiConnec
 # Shared, since setting up a client takes about half a second.
 CLIENT = httpx.Client(timeout=10)
 
-VOCAB = "Core 2000 type beat"
-GRAMMAR = "grammar"
-INDEX = "Optimized-Voc-Index"
+# The note types the app creates and keeps in step with the cards in app/cards.
+VOCAB = "Japanese vocabulary"
+GRAMMAR = "Japanese grammar"
+CARDS = Path("app/cards")
 
 # Per note type: its fields, the ones a card may leave empty (a card can be made
-# from the reference alone, so example-sentence fields may come in blank), and
-# the field the duplicate check matches on.
+# from the reference alone, so example-sentence fields may come in blank), the
+# field the duplicate check matches on, and its card in app/cards. Shown is how
+# many examples a review draws; blank shows them all.
 MODELS = {
     VOCAB: {
         "fields": (
-            INDEX,
             "Vocabulary-Kanji",
             "Vocabulary-Furigana",
             "Vocabulary-Kana",
@@ -27,14 +30,17 @@ MODELS = {
             "Reading",
             "Sentence-Kana",
             "Sentence-English",
+            "Shown",
         ),
-        "optional": ("Expression", "Reading", "Sentence-Kana", "Sentence-English"),
+        "optional": ("Expression", "Reading", "Sentence-Kana", "Sentence-English", "Shown"),
         "dupe": "Vocabulary-Kanji",
+        "card": "vocab",
     },
     GRAMMAR: {
-        "fields": ("Grammar", "Meaning", "Sentence_Japanese", "Sentence_English", "Formation"),
-        "optional": ("Sentence_Japanese", "Sentence_English"),
+        "fields": ("Grammar", "Meaning", "Sentence_Japanese", "Sentence_English", "Formation", "Shown"),
+        "optional": ("Sentence_Japanese", "Sentence_English", "Shown"),
         "dupe": "Grammar",
+        "card": "grammar",
     },
 }
 
@@ -55,6 +61,36 @@ def decks():
     return call("deckNames")
 
 
+def card(name):
+    """A card's front and back, each ending in the script that draws its examples."""
+    script = f"<script>{(CARDS / 'random.js').read_text(encoding='utf-8')}</script>"
+    return {
+        side.title(): (CARDS / f"{name}-{side}.html").read_text(encoding="utf-8") + script
+        for side in ("front", "back")
+    }
+
+
+def install():
+    """Create the note types, or bring their card and styling in step with app/cards."""
+    present = call("modelNames")
+    css = (CARDS / "card.css").read_text(encoding="utf-8")
+    for model, spec in MODELS.items():
+        templates = {"Recognition": card(spec["card"])}
+        if model not in present:
+            call(
+                "createModel",
+                modelName=model,
+                inOrderFields=list(spec["fields"]),
+                css=css,
+                cardTemplates=[{"Name": "Recognition", **templates["Recognition"]}],
+            )
+            continue
+        if call("modelTemplates", modelName=model) != templates:
+            call("updateModelTemplates", model={"name": model, "templates": templates})
+        if call("modelStyling", modelName=model)["css"] != css:
+            call("updateModelStyling", model={"name": model, "css": css})
+
+
 def missing_fields():
     """Missing note-type fields per model; a model Anki lacks misses them all."""
     present = call("modelNames")
@@ -66,8 +102,8 @@ def missing_fields():
 
 
 def duplicates(model, value):
-    """Ids of `model` notes already made for `value`."""
-    return call("findNotes", query=f'note:"{model}" "{MODELS[model]["dupe"]}:{value}"')
+    """Ids of notes of any type already made for `value` in `model`'s duplicate field."""
+    return call("findNotes", query=f'"{MODELS[model]["dupe"]}:{value}"')
 
 
 def template(model):
@@ -83,17 +119,10 @@ def browse(note):
 
 
 def names(model):
-    """What every `model` note holds in the field the duplicate check matches on."""
+    """What every note holds in `model`'s duplicate field, across the types that have it."""
     field = MODELS[model]["dupe"]
-    notes = call("notesInfo", notes=call("findNotes", query=f'note:"{model}"'))
+    notes = call("notesInfo", notes=call("findNotes", query=f'"{field}:_*"'))
     return [note["fields"][field]["value"] for note in notes]
-
-
-def next_index():
-    """One past the highest index the vocabulary note type uses."""
-    notes = call("notesInfo", notes=call("findNotes", query=f'note:"{VOCAB}"'))
-    used = (note["fields"][INDEX]["value"] for note in notes)
-    return max((int(value) for value in used if value.isdigit()), default=0) + 1
 
 
 def missing(model, fields):
@@ -109,18 +138,15 @@ def missing(model, fields):
 def add_note(deck, model, fields):
     """Add the content `fields` to `deck` as a `model` note.
 
-    Anki reads a note whose first field is blank as empty and refuses it, and the
-    vocabulary type's first field is the index, so `add_note` fills it rather
-    than the caller. Anki judges emptiness by that field alone, so a card missing
-    any of the others is added without complaint; the check below catches those.
+    Anki judges a note empty by its first field alone, so a card missing any of
+    the others is added without complaint; the check below catches those.
     """
     blank = missing(model, fields)
     if blank:
         raise RuntimeError(f"empty fields: {', '.join(blank)}")
 
-    if INDEX in MODELS[model]["fields"]:
-        fields = {INDEX: str(next_index()), **fields}
-    note = {"deckName": deck, "modelName": model, "fields": fields}
+    # A second note for the same word is the page's warning to give, not Anki's refusal.
+    note = {"deckName": deck, "modelName": model, "fields": fields, "options": {"allowDuplicate": True}}
     (verdict,) = call("canAddNotesWithErrorDetail", notes=[note])
     if not verdict["canAdd"]:
         raise RuntimeError(verdict["error"])

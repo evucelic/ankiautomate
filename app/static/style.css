@@ -1,22 +1,20 @@
-/* Catppuccin Latte, the light side of the Mocha palette the grammar card is drawn in. */
+/* Neutral greys around the white card, one blue for selection and links. */
 :root {
-  --base: #eff1f5;
-  --mantle: #e6e9ef;
-  --crust: #dce0e8;
-  --surface: #ccd0da;
-  --overlay: #9ca0b0;
-  --text: #4c4f69;
-  --subtext: #5c5f77;
-  --blue: #1e66f5;
-  --blue-ink: #1a55cc;
-  --tint: rgb(30 102 245 / 0.12);
-  --red: #d20f39;
+  --base: #f7f7f7;
+  --mantle: #efefef;
+  --crust: #e5e5e5;
+  --surface: #d6d6d6;
+  --overlay: #767676;
+  --text: #1c1c1c;
+  --subtext: #5a5a5a;
+  --blue: #2463d6;
+  --blue-ink: #1d52b3;
+  --tint: rgb(36 99 214 / 0.1);
+  --red: #c01530;
   --field: #fff;
 
-  /* Japanese to read is set as in a school textbook; Japanese to edit, in a clear gothic. */
-  --jp-read: "UD Digi Kyokasho NP", "UD デジタル 教科書体 NP", "Klee", "Yu Gothic", sans-serif;
-  --jp-edit: "BIZ UDPGothic", "BIZ UDPゴシック", "Hiragino Sans", "Yu Gothic UI", sans-serif;
-  --ui: "Segoe UI", system-ui, sans-serif;
+  /* The system's screen sans for English and Japanese alike, as on the cards. */
+  --ui: "Segoe UI", -apple-system, Roboto, "Hiragino Sans", "Yu Gothic UI", Meiryo, "Noto Sans CJK JP", sans-serif;
 
   --pad: clamp(1.25rem, 2.6vw, 2.5rem);
   color-scheme: light;
@@ -30,9 +28,6 @@ body {
   color: var(--text);
   font: 0.9375rem/1.55 var(--ui);
 }
-
-[lang="ja"] { font-family: var(--jp-read); }
-input[lang="ja"], textarea[lang="ja"] { font-family: var(--jp-edit); }
 
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
@@ -61,10 +56,7 @@ main {
   padding-bottom: var(--pad);
 }
 
-aside {
-  background: var(--mantle);
-  border-left: 1px solid var(--surface);
-}
+aside { border-left: 1px solid var(--surface); }
 
 aside > .pane-body {
   box-sizing: border-box;
@@ -108,6 +100,7 @@ aside > .pane-body {
 
 .masthead {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
@@ -186,6 +179,22 @@ input:focus, textarea:focus, select:focus { border-color: var(--blue); outline: 
 form { display: flex; gap: 0.5rem; }
 form input { flex: 1; min-width: 0; }
 
+/* A step whose heading carries its own switch. */
+.step-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.step-head h2 { margin: 0; }
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+  margin: 0.75rem 0;
+  font-size: 0.875rem;
+  color: var(--subtext);
+}
+
+.options input { width: 3.5rem; margin-left: 0.3rem; color: var(--text); }
+
 button {
   background: var(--base);
   border: 1px solid var(--surface);
@@ -197,7 +206,7 @@ button {
 button:hover { border-color: var(--overlay); }
 
 #submit { background: var(--text); border-color: var(--text); color: var(--base); }
-#submit:hover { background: #3a3c52; }
+#submit:hover { background: #000; }
 
 button.more {
   border: 0;
@@ -256,8 +265,12 @@ details[open] > summary { margin-bottom: 0.5rem; }
 .picker .empty { color: var(--subtext); cursor: default; }
 .picker .empty:hover { background: none; }
 
-.picker b { font: 700 1.3rem/1.4 var(--jp-read); }
+.picker b { font-size: 1.3rem; line-height: 1.4; font-weight: 600; }
 .picker div[lang="ja"] { font-size: 1.0625rem; }
+
+/* Examples scroll in their own box, below which the step carries on. */
+#sentences { max-height: 24rem; overflow-y: auto; border-bottom: 1px solid var(--surface); }
+#sentences li:last-child { border-bottom: 0; }
 
 #grammar-points.settled li:not(.chosen) { display: none; }
 #grammar-points.settled ~ #own-point { display: none; }
@@ -276,7 +289,7 @@ details[open] > summary { margin-bottom: 0.5rem; }
 .badge { margin-left: 0.6rem; color: var(--overlay); font: 0.75rem var(--ui); }
 
 /* A point with a Japanese explanation. */
-.explained { margin-left: 0.5rem; color: var(--blue-ink); font-weight: 700; font-size: 0.875rem; }
+.explained { margin-left: 0.5rem; color: var(--subtext); font-size: 0.875rem; }
 
 #chips-row, #spellings-row { margin: 1rem 0 0; }
 #chips, #spellings { display: flex; flex-wrap: wrap; gap: 0.3rem; }
@@ -315,21 +328,21 @@ details[open] > summary { margin-bottom: 0.5rem; }
   display: block;
   width: 100%;
   margin: 0.75rem 0 0.5rem;
-  border: 0;
+  border: 1px solid var(--surface);
   border-radius: 4px;
   background: var(--field);
 }
 
-#fields label { display: block; margin-top: 1rem; }
+:is(#fields, #sentence-fields) label { display: block; margin-top: 1rem; }
 
-#fields label > span {
+:is(#fields, #sentence-fields) label > span {
   display: block;
   margin-bottom: 0.2rem;
   font-size: 0.8125rem;
   color: var(--subtext);
 }
 
-#fields textarea {
+:is(#fields, #sentence-fields) textarea {
   display: block;
   box-sizing: border-box;
   width: 100%;
@@ -377,9 +390,9 @@ details[open] > summary { margin-bottom: 0.5rem; }
 .suggestion:hover .detail { -webkit-line-clamp: unset; }
 .suggestion a { font-size: 0.75rem; color: var(--blue-ink); }
 
-/* The examples a grammar card carries, each with its nuance. */
+/* The examples the card carries: for grammar each with its nuance, then their fields. */
 
-#chosen-row { margin-top: 1rem; }
+#example-fields { margin-top: 1.25rem; }
 #chosen { margin: 0; padding: 0; list-style: none; counter-reset: chosen; }
 
 #chosen li {
@@ -423,12 +436,14 @@ details[open] > summary { margin-bottom: 0.5rem; }
   gap: 0.6rem 0.9rem;
   margin: 1.75rem calc(-1 * var(--pad)) calc(-1 * var(--pad));
   padding: 0.85rem var(--pad);
-  background: var(--mantle);
+  background: var(--base);
   border-top: 1px solid var(--surface);
 }
 
 #add-bar label { color: var(--subtext); font-size: 0.875rem; }
 #add-bar select { margin-left: 0.4rem; color: var(--text); }
+#default-deck { padding: 0.2rem 0.6rem; font-size: 0.8125rem; }
+#default-deck:disabled { color: var(--subtext); border-color: transparent; cursor: default; }
 #add-bar .warn { flex-basis: 100%; margin: 0; }
 #submit { margin-left: auto; padding: 0.45rem 1.4rem; }
 
@@ -455,8 +470,11 @@ details[open] > summary { margin-bottom: 0.5rem; }
 
 /* Notices. */
 
-.warn, .ok { margin: 0.6rem 0; font-size: 0.875rem; }
+.warn, .ok, .note { margin: 0.6rem 0; font-size: 0.8125rem; }
 .warn { color: var(--red); }
+/* Notes on the card are advice, not errors. */
+.note { color: var(--subtext); }
+#dupe { margin: 1rem 0 0; }
 #done { margin-top: 1.25rem; }
 #browse { margin-left: 0.6rem; }
-#health { margin: 0; padding: 0.5rem var(--pad); background: rgb(210 15 57 / 0.08); }
+#health { margin: 0; padding: 0.5rem var(--pad); background: color-mix(in srgb, var(--red) 8%, transparent); }

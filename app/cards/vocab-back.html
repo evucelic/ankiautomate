@@ -1,0 +1,16 @@
+<div class="sheet" data-shown="{{Shown}}">
+  <div lang="ja" class="word">{{furigana:Vocabulary-Furigana}}</div>
+  <div class="pos">{{Vocabulary-Pos}}</div>
+  <hr id="answer">
+  <div class="meaning">{{Vocabulary-English}}</div>
+  {{#Reading}}
+  <div class="example">
+    <div lang="ja" class="sentence examples">{{furigana:Reading}}</div>
+    <div class="translation examples">{{Sentence-English}}</div>
+  </div>
+  {{/Reading}}
+  <nav class="links">
+    <a href="https://jisho.org/search/{{Vocabulary-Kanji}}">jisho</a>
+    <a href="https://ejje.weblio.jp/content/{{Vocabulary-Kanji}}">weblio</a>
+  </nav>
+</div>

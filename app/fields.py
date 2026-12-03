@@ -33,15 +33,16 @@ def glosses(senses):
     return "<br>".join(f"{n}. {sense['gloss']}" for n, sense in enumerate(senses, 1))
 
 
-def build(senses, sentence=None, known=(), overrides=None, written=None):
-    """The content fields for `senses`, illustrated by `sentence` if there is one.
+def build(senses, sentences=(), known=(), overrides=None, written=None):
+    """The content fields for `senses`, illustrated by `sentences`.
 
     `written` is the spelling the card teaches, the first sense's own when not
-    given; the other senses contribute their glosses and parts of speech. Without
-    a sentence the four sentence fields come back empty, which `anki.add_note`
-    allows.
+    given; the other senses contribute their glosses and parts of speech.
+    Several sentences stand a blank line apart in each sentence field, the nth
+    reading and translation matching the nth sentence. Without one the four
+    sentence fields come back empty, which `anki.add_note` allows.
 
-    `known` only spares words in the sentence. The card's own word is always
+    `known` only spares words in the sentences. The card's own word is always
     glossed, since that is what the card teaches.
     """
     first = senses[0]
@@ -49,15 +50,16 @@ def build(senses, sentence=None, known=(), overrides=None, written=None):
     # A kana spelling is its own reading, so the kana repeats across the fields.
     reading = first["reading"] if furigana.KANJI.search(word) else word
     labels = [label for sense in senses for label in pos_labels(sense["pos"])]
-    japanese = sentence["jp"] if sentence else ""
+    japanese = [s["jp"] for s in sentences]
+    apart = "<br><br>".join
     return {
         "Vocabulary-Kanji": word,
         "Vocabulary-Furigana": furigana.markup(word, reading),
         "Vocabulary-Kana": reading,
         "Vocabulary-Pos": ", ".join(dict.fromkeys(labels)),
         "Vocabulary-English": glosses(senses),
-        "Expression": japanese,
-        "Reading": furigana.sentence_markup(japanese, known, overrides),
-        "Sentence-Kana": furigana.sentence_kana(japanese, overrides),
-        "Sentence-English": sentence["en"] if sentence else "",
+        "Expression": apart(japanese),
+        "Reading": apart(furigana.sentence_markup(jp, known, overrides) for jp in japanese),
+        "Sentence-Kana": apart(furigana.sentence_kana(jp, overrides) for jp in japanese),
+        "Sentence-English": apart(s["en"] for s in sentences),
     }

@@ -1,6 +1,7 @@
 "use strict";
 
-const LONG_SENTENCE = 40;
+// Longer sentences make poor cards, and some sources' longest are page debris.
+const LONGEST = 50;
 const GLOSS = /<b>([^<[]*)\[([^\]]*)\]<\/b>/g;
 // Typed above a grammar card's Meaning and joined onto its first line on submit.
 const EXPLANATION = "Meaning (日本語)";
@@ -8,23 +9,28 @@ const EXPLANATION = "Meaning (日本語)";
 const SUGGESTED = { [EXPLANATION]: "meaning", Formation: "formation" };
 // Anki's furigana filter: a reading in brackets after the text it reads, as 暑[あつ].
 const RUBY = / ?([^ >]+?)\[(.+?)\]/g;
+// The fields holding the examples, kept below the rest of the card.
+const EXAMPLE_FIELDS = ["Expression", "Reading", "Sentence-Kana", "Sentence-English", "Sentence_Japanese", "Sentence_English"];
+const CROSS = '<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M1 1l8 8M9 1L1 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
 
 const el = (id) => document.getElementById(id);
 let chosen = [];
 let entry = null;
 let written = null;
-let searched = null;
 let point = null;
 let sentences = [];
+let candidates = [];
 let built = {};
 let builds = 0;
 let inputs = {};
 let templates = {};
 let side = "back";
 
-const noteType = () => document.querySelector('[name="note-type"]:checked').value;
-const isGrammar = () => noteType() === "grammar";
-const deckKey = () => (isGrammar() ? "deck-grammar" : "deck");
+const kind = () => document.querySelector('[name="note-type"]:checked').value;
+const isGrammar = () => kind() === "Japanese grammar";
+const mode = () => document.querySelector('[name="examples"]:checked').value;
+const count = (id) => Number(el(id).value) || 1;
+const deckKey = () => `deck:${kind()}`;
 
 async function api(path, options) {
   const response = await fetch(path, options);
@@ -64,16 +70,42 @@ el("note-type").onchange = () => {
   el("flow-placeholder").textContent = isGrammar()
     ? "Look up a grammar point, in Japanese, romaji or English."
     : "Look up a word, in kanji, kana or romaji.";
-  el("sentence-hint").hidden = !isGrammar();
   pickDeck();
   el("word").value = "";
   el("word").focus();
 };
 
-function pickDeck() {
-  const saved = localStorage.getItem(deckKey());
-  if (saved) el("deck").value = saved;
+// Fixed shows the same examples every review; Random draws that many from a larger set.
+el("examples").onchange = async () => {
+  localStorage.setItem("examples", mode());
+  showExamples();
+  if (el("step-sentences").hidden) return;
+  drawExamples();
+  await buildFields();
+};
+
+function showExamples() {
+  el("example-picking").hidden = mode() === "none";
+  el("pool-row").hidden = mode() !== "random";
 }
+
+// Each note type opens on the deck set as its default.
+function pickDeck() {
+  const deck = localStorage.getItem(deckKey());
+  if ([...el("deck").options].some((option) => option.value === deck)) el("deck").value = deck;
+  showDefault();
+}
+
+function showDefault() {
+  const set = el("deck").value === localStorage.getItem(deckKey());
+  el("default-deck").disabled = set;
+  el("default-deck").textContent = set ? "Default" : "Set default";
+}
+
+el("default-deck").onclick = () => {
+  localStorage.setItem(deckKey(), el("deck").value);
+  showDefault();
+};
 
 // The word.
 
@@ -185,6 +217,7 @@ async function usePoint(row, item) {
   el("step-sentences").hidden = false;
   el("sentence-query").value = row.pattern;
   await findSentences(row.pattern);
+  drawExamples();
   checkDuplicates(row.grammar);
   await buildFields();
 }
@@ -260,17 +293,18 @@ async function useSpelling(form) {
   }
   el("sentence-query").value = form;
   await findSentences(form);
+  drawExamples();
   checkDuplicates(form);
   await buildFields();
 }
 
 function checkDuplicates(q) {
-  api(`/api/duplicates?model=${encodeURIComponent(noteType())}&q=${encodeURIComponent(q)}`)
+  api(`/api/duplicates?model=${encodeURIComponent(kind())}&q=${encodeURIComponent(q)}`)
     .then((existing) => show(el("dupe"), existing.length ? `Already in Anki: ${existing.join(", ")}.` : ""))
     .catch(() => show(el("dupe"), ""));
 }
 
-// The examples, one for a word, as many as the point has uses for grammar, or none.
+// The examples.
 
 // The same Japanese may come with different translations, each its own example.
 const same = (a, b) => a.jp === b.jp && a.en === b.en;
@@ -281,9 +315,23 @@ el("sentence-form").onsubmit = (event) => {
   findSentences(el("sentence-query").value.trim());
 };
 
-el("no-sentence").onclick = async () => {
-  sentences = [];
+// Translated candidates at random, taken from the grammar sources in turn, then
+// from Tatoeba, whose matches are only literal.
+function drawExamples() {
+  const size = { fixed: count("shown"), random: Math.max(count("shown"), count("pool")), none: 0 }[mode()];
+  const shuffled = (rows = []) => rows.map((row) => [Math.random(), row]).sort((a, b) => a[0] - b[0]).map(([, row]) => row);
+  const { Tatoeba, ...curated } = Object.groupBy(candidates.filter((row) => row.en), (row) => row.source ?? row.from);
+  const sources = Object.values(curated).map(shuffled);
+  const longest = Math.max(0, ...sources.map((rows) => rows.length));
+  const turns = Array.from({ length: longest }, (_, n) => sources.map((rows) => rows[n])).flat().filter(Boolean);
+  sentences = [...turns, ...shuffled(Tatoeba)].slice(0, size);
   drawChosen();
+}
+
+el("shown").onchange = el("pool").onchange = el("redraw").onclick = async () => {
+  localStorage.setItem("shown", el("shown").value);
+  localStorage.setItem("pool", el("pool").value);
+  drawExamples();
   await buildFields();
 };
 
@@ -297,15 +345,14 @@ el("own-sentence-form").onsubmit = async (event) => {
 
 async function findSentences(query) {
   if (!query) return;
-  searched = query;
-  const found = await api(`/api/sentences?q=${encodeURIComponent(query)}`);
   // A grammar point brings its own examples, sure to use it; Tatoeba matches follow.
   const curated = isGrammar() && point ? point.examples.map((row) => ({ ...row, from: "curated" })) : [];
-  const rows = [...curated, ...found.map((row) => ({ ...row, from: "Tatoeba" }))]
-    .filter((row, index, all) => all.findIndex((other) => same(other, row)) === index);
-  replace(el("sentences"), rows.length
-    ? rows.map(sentenceRow)
-    : [empty(`No Tatoeba sentence uses ${query}. The card can go without one.`)]);
+  const matches = await api(`/api/sentences?q=${encodeURIComponent(query)}`);
+  candidates = [...curated, ...matches.map((row) => ({ ...row, from: "Tatoeba" }))]
+    .filter((row, index, all) => row.jp.length <= LONGEST && all.findIndex((other) => same(other, row)) === index);
+  replace(el("sentences"), candidates.length
+    ? candidates.map(sentenceRow)
+    : [empty(`No example uses ${query}.`)]);
 }
 
 function sentenceRow(row) {
@@ -331,7 +378,7 @@ function sentenceRow(row) {
 
 async function pickSentence(row) {
   if (has(row)) sentences = sentences.filter((picked) => !same(picked, row));
-  else sentences = isGrammar() ? [...sentences, row] : [row];
+  else sentences = [...sentences, row];
   drawChosen();
   await buildFields();
 }
@@ -340,7 +387,7 @@ function drawChosen() {
   for (const node of el("sentences").children) {
     node.classList.toggle("chosen", Boolean(node.row && has(node.row)));
   }
-  el("chosen-row").hidden = !isGrammar() || !sentences.length;
+  el("chosen").hidden = !isGrammar();
   replace(el("chosen"), sentences.map(chosenRow));
 }
 
@@ -352,7 +399,7 @@ function chosenRow(row) {
   const drop = document.createElement("button");
   drop.type = "button";
   drop.title = "Take it off the card";
-  drop.textContent = "×";
+  drop.innerHTML = CROSS;
   drop.onclick = () => pickSentence(row);
   const en = document.createElement("div");
   en.className = "en";
@@ -375,7 +422,7 @@ async function buildFields() {
   const mine = ++builds;
   const fresh = isGrammar()
     ? await send("/api/grammar/fields", { point, sentences })
-    : await send("/api/fields", { senses: chosen, sentence: sentences[0], written });
+    : await send("/api/fields", { senses: chosen, sentences, written });
   if (mine !== builds) return;
   const explained = isGrammar() ? point.explanations.find((e) => e.meaning)?.meaning ?? "" : "";
   const fields = isGrammar() ? { Grammar: fresh.Grammar, [EXPLANATION]: explained, ...fresh } : fresh;
@@ -389,7 +436,7 @@ async function buildFields() {
   }
   built = fields;
   inputs = {};
-  replace(el("fields"), Object.entries(fields).flatMap(([name, value]) => {
+  const rows = Object.entries(fields).map(([name, value]) => {
     const row = document.createElement("label");
     const caption = document.createElement("span");
     caption.textContent = name;
@@ -415,8 +462,12 @@ async function buildFields() {
       };
       caption.append(clear);
     }
-    return [row, ...suggestions(name, box)];
-  }));
+    return [name, [row, ...suggestions(name, box)]];
+  });
+  const part = (examples) => rows.filter(([name]) => EXAMPLE_FIELDS.includes(name) === examples).flatMap(([, nodes]) => nodes);
+  replace(el("fields"), part(false));
+  replace(el("sentence-fields"), part(true));
+  el("example-fields").hidden = !sentences.length;
 
   drawChips();
   warn();
@@ -479,7 +530,7 @@ for (const name of ["front", "back"]) {
 
 // The card as Anki will draw it, from the note type's own template and styling.
 async function preview() {
-  const model = noteType();
+  const model = kind();
   templates[model] ??= await api(`/api/template?model=${encodeURIComponent(model)}`).catch(() => null);
   const card = templates[model];
   const frame = el("preview");
@@ -495,6 +546,12 @@ async function preview() {
   const front = render(card.front, values);
   const html = side === "front" ? front : render(card.back, { ...values, FrontSide: front });
   doc.body.innerHTML = `<div id="qa">${html}</div>`;
+  // Anki runs a card's scripts once its HTML is in place, which innerHTML alone does not.
+  for (const old of doc.querySelectorAll("script")) {
+    const script = doc.createElement("script");
+    script.textContent = old.textContent;
+    old.replaceWith(script);
+  }
   // Measured at no height, so a card styled to fill the window fits its content instead.
   frame.style.height = "0";
   frame.style.height = `${doc.documentElement.scrollHeight}px`;
@@ -513,35 +570,24 @@ function render(template, values) {
 
 function drawChips() {
   const reading = inputs["Reading"] || inputs["Sentence_Japanese"];
-  const found = [...reading.value.matchAll(GLOSS)];
-  el("chips-row").hidden = !found.length;
-  replace(el("chips"), found.map((match) => {
+  // One chip per distinct reading, which drops it wherever it occurs.
+  const found = new Map([...reading.value.matchAll(GLOSS)].map((match) => [match[0], match]));
+  el("chips-row").hidden = !found.size;
+  replace(el("chips"), [...found.values()].map((match) => {
     const chip = document.createElement("button");
     chip.type = "button";
     chip.lang = "ja";
     chip.textContent = `${match[1]}[${match[2]}]`;
     chip.onclick = () => {
-      reading.value = reading.value.replace(match[0], match[1]);
-      drawChips();
+      reading.value = reading.value.replaceAll(match[0], match[1]);
+      reading.dispatchEvent(new Event("input"));
     };
     return chip;
   }));
 }
 
 function warn() {
-  const messages = [];
-  const tatoeba = sentences.filter((row) => row.from === "Tatoeba");
-  if (!sentences.length) messages.push("No example sentence; those fields stay empty.");
-  if (isGrammar()) {
-    // A Tatoeba match is literal, so the pattern may appear by coincidence.
-    if (tatoeba.length) messages.push("Check the Tatoeba matches really use the grammar.");
-    if (sentences.some((row) => !row.en)) messages.push("An example has no translation.");
-  } else if (tatoeba.length && searched !== written) {
-    // Examples match the word in any inflection, so only the query says whose they are.
-    messages.push(`This example was searched for as ${searched}.`);
-  }
-  if (sentences.some((row) => row.jp.length > LONG_SENTENCE)) messages.push("A sentence is long for a card.");
-  show(el("notes"), messages.join(" "));
+  show(el("notes"), sentences.some((row) => !row.en) ? "An example has no translation." : "");
 }
 
 function fieldValues() {
@@ -552,6 +598,7 @@ function fieldValues() {
     values.Meaning = [values[EXPLANATION], values.Meaning].filter(Boolean).join("<br>");
     delete values[EXPLANATION];
   }
+  values.Shown = mode() === "random" ? String(count("shown")) : "";
   return values;
 }
 
@@ -561,7 +608,7 @@ el("submit").onclick = async () => {
 
   const deck = el("deck").value;
   try {
-    const added = await send("/api/note", { deck, model: noteType(), fields: values });
+    const added = await send("/api/note", { deck, model: kind(), fields: values });
     reset();
     el("done-text").textContent = `Added ${values["Vocabulary-Kanji"] || values["Grammar"]} to ${deck}.`;
     el("browse").onclick = () => send("/api/browse", { id: added.id });
@@ -577,12 +624,12 @@ function reset() {
   chosen = [];
   entry = null;
   written = null;
-  searched = null;
   point = null;
   sentences = [];
+  candidates = [];
   built = {};
   inputs = {};
-  el("spellings-row").hidden = el("chosen-row").hidden = el("change-point").hidden = true;
+  el("spellings-row").hidden = el("change-point").hidden = true;
   el("grammar-points").classList.remove("settled");
   for (const id of ["step-grammar", "step-senses", "step-sentences", "step-review"]) el(id).hidden = true;
   for (const id of ["dupe", "notes", "error"]) show(el(id), "");
@@ -616,7 +663,8 @@ function tag(text, remove) {
   item.textContent = text;
   const drop = document.createElement("button");
   drop.type = "button";
-  drop.textContent = "×";
+  drop.title = "Remove";
+  drop.innerHTML = CROSS;
   drop.onclick = async () => {
     await remove();
     if (chosen.length || point) await buildFields();
@@ -658,6 +706,11 @@ window.onunhandledrejection = (event) => show(el("health"), event.reason.message
       if (gaps.length) show(el("health"), gaps.join(" "));
     }
 
+    const examples = localStorage.getItem("examples");
+    if (examples) document.querySelector(`[name="examples"][value="${examples}"]`).checked = true;
+    el("shown").value = localStorage.getItem("shown") || el("shown").value;
+    el("pool").value = localStorage.getItem("pool") || el("pool").value;
+    showExamples();
     const saved = await api("/api/prefs");
     drawKnown(saved.known);
     drawReadings(saved.readings);
@@ -667,7 +720,7 @@ window.onunhandledrejection = (event) => show(el("health"), event.reason.message
     const decks = await api("/api/decks");
     replace(el("deck"), decks.map((name) => new Option(name, name)));
     pickDeck();
-    el("deck").onchange = () => localStorage.setItem(deckKey(), el("deck").value);
+    el("deck").onchange = showDefault;
   } catch (failure) {
     show(el("health"), failure.message);
   }
