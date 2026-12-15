@@ -1,3 +1,6 @@
+"""Known words, corrected readings and field maps. Not in jp.db, which build_db.py rebuilds."""
+
+import json
 import sqlite3
 from pathlib import Path
 
@@ -9,6 +12,7 @@ DB = sqlite3.connect("data/user.db", check_same_thread=False)
 DB.executescript("""
 CREATE TABLE IF NOT EXISTS known (word TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS readings (word TEXT PRIMARY KEY, kana TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS maps (model TEXT, kind TEXT, map TEXT NOT NULL, PRIMARY KEY (model, kind));
 """)
 if not DB.execute("SELECT count(*) FROM known").fetchone()[0]:
     DB.executemany("INSERT INTO known VALUES (?)", [(word,) for word in SEED])
@@ -41,4 +45,15 @@ def add_reading(word, kana):
 
 def remove_reading(word):
     DB.execute("DELETE FROM readings WHERE word = ?", (word,))
+    DB.commit()
+
+
+def field_map(model, kind):
+    """Empty until one is set."""
+    row = DB.execute("SELECT map FROM maps WHERE model = ? AND kind = ?", (model, kind)).fetchone()
+    return json.loads(row[0]) if row else {}
+
+
+def set_field_map(model, kind, field_map):
+    DB.execute("INSERT OR REPLACE INTO maps VALUES (?, ?, ?)", (model, kind, json.dumps(field_map)))
     DB.commit()

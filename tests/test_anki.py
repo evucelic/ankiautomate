@@ -1,5 +1,3 @@
-import pytest
-
 from app import anki
 
 FILLED = {name: "x" for name in anki.MODELS[anki.VOCAB]["fields"]}
@@ -37,9 +35,8 @@ def test_a_grammar_field_may_not_be_blank():
     assert anki.missing(anki.GRAMMAR, dict(GRAMMAR_FILLED, Formation="")) == ["Formation"]
 
 
-def test_add_note_refuses_before_reaching_anki():
-    with pytest.raises(RuntimeError, match="Vocabulary-Kanji"):
-        anki.add_note("Default", anki.VOCAB, dict(FILLED, **{"Vocabulary-Kanji": ""}))
+def test_content_beyond_the_note_type_is_not_checked():
+    assert anki.missing(anki.VOCAB, dict(FILLED, Audio="")) == []
 
 
 def test_an_owned_card_draws_its_examples_on_both_sides():

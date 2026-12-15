@@ -88,26 +88,6 @@
           </div>
         </section>
 
-        <section id="preferences">
-          <h2>Preferences</h2>
-          <details>
-            <summary>Words never given furigana</summary>
-            <form id="known-form">
-              <input id="known-word" lang="ja" autocomplete="off" placeholder="彼女">
-              <button>Add</button>
-            </form>
-            <ul id="known" class="tags"></ul>
-          </details>
-          <details>
-            <summary>Reading corrections</summary>
-            <form id="reading-form">
-              <input id="reading-word" lang="ja" autocomplete="off" placeholder="市場">
-              <input id="reading-kana" lang="ja" autocomplete="off" placeholder="いちば">
-              <button>Add</button>
-            </form>
-            <ul id="readings" class="tags"></ul>
-          </details>
-        </section>
       </div>
     </div>
 
@@ -128,6 +108,11 @@
             </div>
           </div>
           <iframe id="preview" title="Card preview" hidden></iframe>
+          <p id="map-warn" class="warn" hidden></p>
+          <details id="mapping">
+            <summary id="map-title">Fields</summary>
+            <div id="map"></div>
+          </details>
           <p id="notes" class="note" hidden></p>
           <div id="fields"></div>
           <details id="example-fields" hidden>
@@ -146,6 +131,27 @@
             <button type="button" id="default-deck">Set default</button>
             <button id="submit">Add to deck</button>
           </div>
+        </section>
+
+        <section id="preferences">
+          <h2>Preferences</h2>
+          <details>
+            <summary>Words never given furigana</summary>
+            <form id="known-form">
+              <input id="known-word" lang="ja" autocomplete="off" placeholder="彼女">
+              <button>Add</button>
+            </form>
+            <ul id="known" class="tags"></ul>
+          </details>
+          <details>
+            <summary>Reading corrections</summary>
+            <form id="reading-form">
+              <input id="reading-word" lang="ja" autocomplete="off" placeholder="市場">
+              <input id="reading-kana" lang="ja" autocomplete="off" placeholder="いちば">
+              <button>Add</button>
+            </form>
+            <ul id="readings" class="tags"></ul>
+          </details>
         </section>
       </div>
     </aside>

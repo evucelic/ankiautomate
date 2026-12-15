@@ -33,6 +33,10 @@ def glosses(senses):
 
 
 def build(senses, sentences=(), known=(), overrides=None, written=None):
+    """Sentences are separated by a blank line, and the nth reading and translation belong to
+    the nth sentence. `known` words only lose furigana in sentences, not on the card's
+    own word.
+    """
     first = senses[0]
     word = written or first["kanji"] or first["reading"]
     # a kana spelling is its own reading

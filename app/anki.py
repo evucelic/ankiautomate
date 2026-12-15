@@ -1,3 +1,7 @@
+"""Talks to Anki through AnkiConnect."""
+
+import base64
+import re
 from pathlib import Path
 
 import httpx
@@ -93,43 +97,59 @@ def missing_fields():
     return gaps
 
 
-def duplicates(model, value):
-    return call("findNotes", query=f'"{MODELS[model]["dupe"]}:{value}"')
+def literal(text):
+    """Escapes wildcards and quotes."""
+    return re.sub(r'([\\"*_])', r"\\\1", text)
+
+
+def holding(fields, value):
+    return " OR ".join(f'"{field}:{literal(value)}"' for field in fields)
+
+
+def deck_model(deck):
+    """From its newest note, None for an empty deck."""
+    notes = call("findNotes", query=f'"deck:{literal(deck)}"')
+    return call("notesInfo", notes=[max(notes)])[0]["modelName"] if notes else None
+
+
+def duplicates(fields, value):
+    return call("findNotes", query=holding(fields, value))
+
+
+def field_names(model):
+    return call("modelFieldNames", modelName=model)
 
 
 def template(model):
-    card = next(iter(call("modelTemplates", modelName=model).values()))
+    name, card = next(iter(call("modelTemplates", modelName=model).items()))
     css = call("modelStyling", modelName=model)["css"]
-    return {"front": card["Front"], "back": card["Back"], "css": css}
+    return {"card": name, "front": card["Front"], "back": card["Back"], "css": css}
 
 
 def browse(note):
     call("guiBrowse", query=f"nid:{note}")
 
 
-def names(model):
-    field = MODELS[model]["dupe"]
-    notes = call("notesInfo", notes=call("findNotes", query=f'"{field}:_*"'))
-    return [note["fields"][field]["value"] for note in notes]
+def names(fields):
+    notes = call("notesInfo", notes=call("findNotes", query=" OR ".join(f'"{field}:_*"' for field in fields)))
+    return [note["fields"][field]["value"] for note in notes for field in fields if field in note["fields"]]
 
 
 def missing(model, fields):
-    optional = MODELS[model]["optional"]
-    return [
-        name
-        for name, value in fields.items()
-        if not value.strip() and name not in optional
-    ]
+    """Anki only checks the first field, so the others are checked here."""
+    spec = MODELS[model]
+    return [name for name in spec["fields"] if name not in spec["optional"] and not fields.get(name, "").strip()]
 
 
-def add_note(deck, model, fields):
-    blank = missing(model, fields)
-    if blank:
-        raise RuntimeError(f"empty fields: {', '.join(blank)}")
-
+def add_note(deck, model, fields, media):
+    first = field_names(model)[0]
+    if not fields[first].strip():
+        raise RuntimeError(f"{first}, the first field of {model}, is empty, and Anki needs it filled.")
     # the page already warns about duplicates
     note = {"deckName": deck, "modelName": model, "fields": fields, "options": {"allowDuplicate": True}}
     (verdict,) = call("canAddNotesWithErrorDetail", notes=[note])
     if not verdict["canAdd"]:
         raise RuntimeError(verdict["error"])
+    for name, data in media.items():
+        call("storeMediaFile", filename=name, data=base64.b64encode(data).decode())
     return call("addNote", note=note)
