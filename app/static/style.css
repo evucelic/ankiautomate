@@ -138,6 +138,7 @@ h1 { font-size: 1.0625rem; font-weight: 600; margin: 0; }
 }
 
 .switch input:checked + span { background: var(--field); color: var(--text); }
+.switch input:disabled + span { opacity: 0.4; cursor: not-allowed; }
 
 .switch input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 1px; }
 
@@ -334,6 +335,10 @@ details[open] > summary { margin-bottom: 0.5rem; }
 }
 
 :is(#fields, #sentence-fields) label { display: block; margin-top: 1rem; }
+
+/* Which of the card's content fills each of the note type's fields. */
+#map { display: grid; grid-template-columns: max-content 1fr; gap: 0.35rem 0.8rem; align-items: center; }
+#map label { display: contents; font-size: 0.875rem; color: var(--subtext); }
 
 :is(#fields, #sentence-fields) label > span {
   display: block;

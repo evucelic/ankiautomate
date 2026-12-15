@@ -40,7 +40,7 @@ def build(senses, sentences=(), known=(), overrides=None, written=None):
     given; the other senses contribute their glosses and parts of speech.
     Several sentences stand a blank line apart in each sentence field, the nth
     reading and translation matching the nth sentence. Without one the four
-    sentence fields come back empty, which `anki.add_note` allows.
+    sentence fields come back empty, which `anki.missing` allows.
 
     `known` only spares words in the sentences. The card's own word is always
     glossed, since that is what the card teaches.

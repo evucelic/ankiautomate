@@ -9,6 +9,7 @@ const EXPLANATION = "Meaning (日本語)";
 const SUGGESTED = { [EXPLANATION]: "meaning", Formation: "formation" };
 // Anki's furigana filter: a reading in brackets after the text it reads, as 暑[あつ].
 const RUBY = / ?([^ >]+?)\[(.+?)\]/g;
+const SOUND = /\[sound:(.+?)\]/g;
 // The fields holding the examples, kept below the rest of the card.
 const EXAMPLE_FIELDS = ["Expression", "Reading", "Sentence-Kana", "Sentence-English", "Sentence_Japanese", "Sentence_English"];
 const CROSS = '<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M1 1l8 8M9 1L1 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
@@ -23,7 +24,9 @@ let candidates = [];
 let built = {};
 let builds = 0;
 let inputs = {};
-let templates = {};
+let audio = "";
+// The deck's note type: its template, and which of the card's content fills each field.
+let target = null;
 let side = "back";
 
 const kind = () => document.querySelector('[name="note-type"]:checked').value;
@@ -71,6 +74,7 @@ el("note-type").onchange = () => {
     ? "Look up a grammar point, in Japanese, romaji or English."
     : "Look up a word, in kanji, kana or romaji.";
   pickDeck();
+  loadTarget();
   el("word").value = "";
   el("word").focus();
 };
@@ -298,8 +302,13 @@ async function useSpelling(form) {
   await buildFields();
 }
 
+// Checked again in each deck's note type, which may keep the word in a field of its own.
+let checked = "";
+
 function checkDuplicates(q) {
-  api(`/api/duplicates?model=${encodeURIComponent(kind())}&q=${encodeURIComponent(q)}`)
+  checked = q;
+  if (!el("deck").value) return;
+  api(`/api/duplicates?deck=${encodeURIComponent(el("deck").value)}&kind=${encodeURIComponent(kind())}&q=${encodeURIComponent(q)}`)
     .then((existing) => show(el("dupe"), existing.length ? `Already in Anki: ${existing.join(", ")}.` : ""))
     .catch(() => show(el("dupe"), ""));
 }
@@ -420,10 +429,11 @@ function chosenRow(row) {
 async function buildFields() {
   // Nuances rebuild on every keystroke, so only the latest build may draw.
   const mine = ++builds;
-  const fresh = isGrammar()
+  const { Audio = "", ...fresh } = isGrammar()
     ? await send("/api/grammar/fields", { point, sentences })
     : await send("/api/fields", { senses: chosen, sentences, written });
   if (mine !== builds) return;
+  audio = Audio;
   const explained = isGrammar() ? point.explanations.find((e) => e.meaning)?.meaning ?? "" : "";
   const fields = isGrammar() ? { Grammar: fresh.Grammar, [EXPLANATION]: explained, ...fresh } : fresh;
   el("step-review").hidden = false;
@@ -439,7 +449,7 @@ async function buildFields() {
   const rows = Object.entries(fields).map(([name, value]) => {
     const row = document.createElement("label");
     const caption = document.createElement("span");
-    caption.textContent = name;
+    caption.textContent = target?.content[name] ?? name;
     // Line breaks show as lines here and go back to <br> on submit.
     const box = document.createElement("textarea");
     box.value = typed[name] ?? value.replace(/<br\s*\/?>/gi, "\n");
@@ -528,33 +538,76 @@ for (const name of ["front", "back"]) {
   };
 }
 
-// The card as Anki will draw it, from the note type's own template and styling.
-async function preview() {
-  const model = kind();
-  templates[model] ??= await api(`/api/template?model=${encodeURIComponent(model)}`).catch(() => null);
-  const card = templates[model];
+async function loadTarget() {
+  if (!el("deck").value) return;
+  target = await api(`/api/target?deck=${encodeURIComponent(el("deck").value)}&kind=${encodeURIComponent(kind())}`);
+  el("map-title").textContent = `Fields of ${target.model}`;
+  if (checked) checkDuplicates(checked);
+  // Only a note type with a field for how many to show can draw examples per review.
+  const random = document.querySelector('[name="examples"][value="random"]');
+  random.disabled = !Object.values(target.map).includes("Shown");
+  if (random.disabled && random.checked) {
+    document.querySelector('[name="examples"][value="fixed"]').checked = true;
+    el("examples").onchange();
+  }
+  replace(el("map"), Object.entries(target.map).map(([field, source]) => {
+    const row = document.createElement("label");
+    row.textContent = field;
+    const pick = document.createElement("select");
+    pick.append(new Option("Nothing", ""), ...Object.entries(target.content).map(([key, name]) => new Option(name, key)));
+    pick.value = source;
+    pick.onchange = () => {
+      target.map[field] = pick.value;
+      send("/api/map", { model: target.model, kind: kind(), map: target.map });
+      checkMap();
+      preview();
+    };
+    row.append(pick);
+    return row;
+  }));
+  checkMap();
+  preview();
+}
+
+// Anki refuses a note whose first field is empty, and a note type none of whose fields match is likely the wrong one.
+function checkMap() {
+  const [first, ...rest] = Object.entries(target.map);
+  const problem = !first[1] && rest.every(([, source]) => !source)
+    ? `None of ${target.model}'s fields match this card. Choose what goes in each below, or pick another deck.`
+    : !first[1] ? `${first[0]}, the first field of ${target.model}, gets nothing, and Anki needs it filled. Choose what goes in it below.` : "";
+  show(el("map-warn"), problem);
+  if (problem) el("mapping").open = true;
+}
+
+// The card as Anki will draw it, from the deck's note type: its template, styling and fields.
+function preview() {
   const frame = el("preview");
-  el("preview").hidden = el("sides").hidden = !card;
+  el("preview").hidden = el("sides").hidden = !target;
   el("show-front").classList.toggle("chosen", side === "front");
   el("show-back").classList.toggle("chosen", side === "back");
-  if (!card || el("step-review").hidden) return;
+  if (!target || el("step-review").hidden) return;
 
-  const values = fieldValues();
-  const doc = frame.contentDocument;
-  doc.querySelector("style").textContent = card.css;
+  const content = fieldValues();
+  const deck = el("deck").value;
+  const values = {
+    ...Object.fromEntries(Object.entries(target.map).map(([field, source]) => [field, content[source] ?? ""])),
+    // Anki's own fields, as a new card of the deck has them.
+    Deck: deck, Subdeck: deck.split("::").pop(), Type: target.model, Card: target.card, Tags: "",
+  };
   // Anki draws a card inside #qa, the one child a card's own layout sees.
-  const front = render(card.front, values);
-  const html = side === "front" ? front : render(card.back, { ...values, FrontSide: front });
-  doc.body.innerHTML = `<div id="qa">${html}</div>`;
-  // Anki runs a card's scripts once its HTML is in place, which innerHTML alone does not.
-  for (const old of doc.querySelectorAll("script")) {
-    const script = doc.createElement("script");
-    script.textContent = old.textContent;
-    old.replaceWith(script);
-  }
-  // Measured at no height, so a card styled to fill the window fits its content instead.
-  frame.style.height = "0";
-  frame.style.height = `${doc.documentElement.scrollHeight}px`;
+  const front = render(target.front, values);
+  const html = side === "front" ? front : render(target.back, { ...values, FrontSide: front });
+  // Anki turns a side's [sound:…] tags into play buttons wherever they land, attributes included.
+  const sounds = new Set([...html.matchAll(SOUND)].map((match) => match[1]));
+  const players = [...sounds].map((name) => `<audio controls src="/api/media/${encodeURIComponent(name)}"></audio>`);
+  // A fresh document each time, so the card's scripts run once, as in Anki.
+  frame.srcdoc = `<!doctype html><html><head><base target="_blank"><style>${target.css}</style></head>`
+    + `<body class="card"><div id="qa">${html.replace(SOUND, "")}${players.join("")}</div></body></html>`;
+  frame.onload = () => {
+    // Measured at no height, so a card styled to fill the window fits its content instead.
+    frame.style.height = "0";
+    frame.style.height = `${frame.contentDocument.documentElement.scrollHeight}px`;
+  };
 }
 
 function render(template, values) {
@@ -564,7 +617,13 @@ function render(template, values) {
     .replace(/{{(.+?)}}/g, (_, tag) => {
       const filters = tag.split(":").map((part) => part.trim());
       const value = values[filters.pop()] ?? "";
-      return filters.includes("furigana") ? value.replace(RUBY, "<ruby><rb>$1</rb><rt>$2</rt></ruby>") : value;
+      // Typing the answer and speech are Anki's own controls, which the preview leaves out.
+      if (filters.some((filter) => filter === "type" || filter.startsWith("tts"))) return "";
+      if (filters.includes("furigana")) return value.replace(RUBY, "<ruby><rb>$1</rb><rt>$2</rt></ruby>");
+      if (filters.includes("kana")) return value.replace(RUBY, "$2");
+      if (filters.includes("kanji")) return value.replace(RUBY, "$1");
+      if (filters.includes("text")) return value.replace(/<[^>]*>/g, "");
+      return value;
     });
 }
 
@@ -599,6 +658,7 @@ function fieldValues() {
     delete values[EXPLANATION];
   }
   values.Shown = mode() === "random" ? String(count("shown")) : "";
+  values.Audio = audio;
   return values;
 }
 
@@ -608,7 +668,7 @@ el("submit").onclick = async () => {
 
   const deck = el("deck").value;
   try {
-    const added = await send("/api/note", { deck, model: kind(), fields: values });
+    const added = await send("/api/note", { deck, kind: kind(), fields: values });
     reset();
     el("done-text").textContent = `Added ${values["Vocabulary-Kanji"] || values["Grammar"]} to ${deck}.`;
     el("browse").onclick = () => send("/api/browse", { id: added.id });
@@ -629,6 +689,8 @@ function reset() {
   candidates = [];
   built = {};
   inputs = {};
+  audio = "";
+  checked = "";
   el("spellings-row").hidden = el("change-point").hidden = true;
   el("grammar-points").classList.remove("settled");
   for (const id of ["step-grammar", "step-senses", "step-sentences", "step-review"]) el(id).hidden = true;
@@ -690,12 +752,6 @@ function drawReadings(readings) {
 window.onunhandledrejection = (event) => show(el("health"), event.reason.message);
 
 (async function start() {
-  // A standards-mode document the preview redraws in place.
-  const doc = el("preview").contentDocument;
-  doc.open();
-  doc.write('<!doctype html><html><head><base target="_blank"><style></style></head><body class="card"></body></html>');
-  doc.close();
-
   try {
     const health = await api("/api/health");
     if (!health.anki) show(el("health"), health.detail);
@@ -720,7 +776,11 @@ window.onunhandledrejection = (event) => show(el("health"), event.reason.message
     const decks = await api("/api/decks");
     replace(el("deck"), decks.map((name) => new Option(name, name)));
     pickDeck();
-    el("deck").onchange = showDefault;
+    await loadTarget();
+    el("deck").onchange = () => {
+      showDefault();
+      loadTarget();
+    };
   } catch (failure) {
     show(el("health"), failure.message);
   }

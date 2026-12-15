@@ -1,10 +1,12 @@
 """FastAPI app: API routes and the static page."""
 
+import re
+
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app import anki, fields, furigana, grammar, prefs, sentences
+from app import anki, audio, fields, furigana, grammar, notetypes, prefs, sentences
 # Imported as functions: `dict` as a module name would shadow the builtin that
 # every request body below is annotated with.
 from app.dict import lookup, spellings
@@ -32,9 +34,34 @@ def decks():
     return anki.decks()
 
 
-@app.get("/api/template")
-def template(model: str):
-    return anki.template(model)
+def target(deck, kind):
+    """The note type `deck` takes `kind` cards in, and the content for each of its fields.
+
+    A field the saved map lacks, being new to the note type, gets a guess.
+    """
+    model = anki.deck_model(deck) or kind
+    names = anki.field_names(model)
+    guessed = notetypes.guess(kind, names)
+    saved = prefs.field_map(model, kind)
+    return model, {name: saved.get(name, guessed[name]) for name in names}
+
+
+@app.get("/api/target")
+def get_target(deck: str, kind: str):
+    model, field_map = target(deck, kind)
+    return {"model": model, "map": field_map, "content": notetypes.CONTENT[kind], **anki.template(model)}
+
+
+@app.post("/api/map")
+def save_map(body: dict):
+    prefs.set_field_map(body["model"], body["kind"], body["map"])
+
+
+@app.get("/api/media/{name}")
+def media(name: str):
+    if name not in audio.FILES:
+        raise HTTPException(404)
+    return Response(audio.FILES[name], media_type="audio/mpeg")
 
 
 @app.get("/api/lookup")
@@ -59,11 +86,15 @@ def find_sentences(q: str):
 
 
 @app.get("/api/duplicates")
-def find_duplicates(model: str, q: str):
-    """Names of notes already made for `q`."""
-    if model == anki.GRAMMAR:
-        return grammar.taken(q, anki.names(model))
-    return [q] if anki.duplicates(model, q) else []
+def find_duplicates(deck: str, kind: str, q: str):
+    """Names of notes already made for `q`, in the field the deck's note type keeps it in
+    or the app's own."""
+    key = anki.MODELS[kind]["dupe"]
+    _, field_map = target(deck, kind)
+    names = [key, *(field for field, source in field_map.items() if source == key)]
+    if kind == anki.GRAMMAR:
+        return grammar.taken(q, anki.names(names))
+    return [q] if anki.duplicates(names, q) else []
 
 
 @app.get("/api/grammar")
@@ -73,13 +104,14 @@ def find_grammar(q: str):
 
 @app.post("/api/fields")
 def build_fields(body: dict):
-    return fields.build(
+    built = fields.build(
         body["senses"],
         body.get("sentences", ()),
         prefs.known(),
         prefs.readings(),
         body.get("written"),
     )
+    return {**built, "Audio": audio.tag(built["Vocabulary-Kanji"], built["Vocabulary-Kana"])}
 
 
 @app.post("/api/grammar/fields")
@@ -91,8 +123,15 @@ def build_grammar_fields(body: dict):
 
 @app.post("/api/note")
 def add_note(body: dict):
+    """Add the card's content, `fields`, to `deck` in the note type it takes."""
+    deck, kind, values = body["deck"], body["kind"], body["fields"]
+    if blank := anki.missing(kind, values):
+        raise HTTPException(400, f"Empty: {', '.join(blank)}.")
+    model, field_map = target(deck, kind)
+    note = notetypes.apply(field_map, values)
+    played = re.findall(r"\[sound:(.+?)\]", "".join(note.values()))
     try:
-        return {"id": anki.add_note(body["deck"], body["model"], body["fields"])}
+        return {"id": anki.add_note(deck, model, note, {name: audio.FILES[name] for name in played if name in audio.FILES})}
     except RuntimeError as e:
         raise HTTPException(400, str(e)) from e
 

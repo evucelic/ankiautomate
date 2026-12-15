@@ -1,5 +1,7 @@
-"""AnkiConnect client."""
+"""The app's own note types, and AnkiConnect."""
 
+import base64
+import re
 from pathlib import Path
 
 import httpx
@@ -101,16 +103,36 @@ def missing_fields():
     return gaps
 
 
-def duplicates(model, value):
-    """Ids of notes of any type already made for `value` in `model`'s duplicate field."""
-    return call("findNotes", query=f'"{MODELS[model]["dupe"]}:{value}"')
+def literal(text):
+    """`text` as an Anki search matches it, its wildcards and quotes taken as written."""
+    return re.sub(r'([\\"*_])', r"\\\1", text)
+
+
+def holding(fields, value):
+    """A search for notes holding `value` in any of `fields`."""
+    return " OR ".join(f'"{field}:{literal(value)}"' for field in fields)
+
+
+def deck_model(deck):
+    """The note type of the deck's newest note, None for an empty deck."""
+    notes = call("findNotes", query=f'"deck:{literal(deck)}"')
+    return call("notesInfo", notes=[max(notes)])[0]["modelName"] if notes else None
+
+
+def duplicates(fields, value):
+    """Ids of notes of any type holding `value` in one of `fields`."""
+    return call("findNotes", query=holding(fields, value))
+
+
+def field_names(model):
+    return call("modelFieldNames", modelName=model)
 
 
 def template(model):
     """The note type's first card, front and back, with its styling."""
-    card = next(iter(call("modelTemplates", modelName=model).values()))
+    name, card = next(iter(call("modelTemplates", modelName=model).items()))
     css = call("modelStyling", modelName=model)["css"]
-    return {"front": card["Front"], "back": card["Back"], "css": css}
+    return {"card": name, "front": card["Front"], "back": card["Back"], "css": css}
 
 
 def browse(note):
@@ -118,36 +140,32 @@ def browse(note):
     call("guiBrowse", query=f"nid:{note}")
 
 
-def names(model):
-    """What every note holds in `model`'s duplicate field, across the types that have it."""
-    field = MODELS[model]["dupe"]
-    notes = call("notesInfo", notes=call("findNotes", query=f'"{field}:_*"'))
-    return [note["fields"][field]["value"] for note in notes]
+def names(fields):
+    """What every note holds in any of `fields`, across the note types that have one."""
+    notes = call("notesInfo", notes=call("findNotes", query=" OR ".join(f'"{field}:_*"' for field in fields)))
+    return [note["fields"][field]["value"] for note in notes for field in fields if field in note["fields"]]
 
 
 def missing(model, fields):
-    """Fields left blank that may not be."""
-    optional = MODELS[model]["optional"]
-    return [
-        name
-        for name, value in fields.items()
-        if not value.strip() and name not in optional
-    ]
-
-
-def add_note(deck, model, fields):
-    """Add the content `fields` to `deck` as a `model` note.
+    """Fields of the app's own `model` left blank that may not be.
 
     Anki judges a note empty by its first field alone, so a card missing any of
-    the others is added without complaint; the check below catches those.
+    the others would be added without complaint.
     """
-    blank = missing(model, fields)
-    if blank:
-        raise RuntimeError(f"empty fields: {', '.join(blank)}")
+    spec = MODELS[model]
+    return [name for name in spec["fields"] if name not in spec["optional"] and not fields.get(name, "").strip()]
 
+
+def add_note(deck, model, fields, media):
+    """Add `fields` to `deck` as a `model` note, with the `media` files it plays."""
+    first = field_names(model)[0]
+    if not fields[first].strip():
+        raise RuntimeError(f"{first}, the first field of {model}, is empty, and Anki needs it filled.")
     # A second note for the same word is the page's warning to give, not Anki's refusal.
     note = {"deckName": deck, "modelName": model, "fields": fields, "options": {"allowDuplicate": True}}
     (verdict,) = call("canAddNotesWithErrorDetail", notes=[note])
     if not verdict["canAdd"]:
         raise RuntimeError(verdict["error"])
+    for name, data in media.items():
+        call("storeMediaFile", filename=name, data=base64.b64encode(data).decode())
     return call("addNote", note=note)

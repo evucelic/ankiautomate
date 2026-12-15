@@ -61,7 +61,7 @@ def main():
         if not PYTHON.exists():
             venv.create(VENV, with_pip=True)
         try:
-            sys.exit(subprocess.run([PYTHON, __file__]).returncode)
+            sys.exit(subprocess.run([PYTHON, __file__, *sys.argv[1:]]).returncode)
         except KeyboardInterrupt:
             return
     update()
