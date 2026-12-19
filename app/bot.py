@@ -21,7 +21,6 @@ from app import media, today
 
 TOKEN = os.environ.get("TELEGRAM_TOKEN", "")
 USER = int(os.environ.get("TELEGRAM_USER") or 0)
-URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 ZONE = ZoneInfo(os.environ.get("TIMEZONE") or "CET")
 HOUR = int(os.environ.get("DIGEST_HOUR") or 8)
 KEY = hmac.new(TOKEN.encode(), b"anki add-on", hashlib.sha256).hexdigest()[:32]
@@ -123,7 +122,7 @@ def board(now):
 async def send_digest(context):
     snapshot = today.load(today.SNAPSHOT)
     if not snapshot:
-        await context.bot.send_message(USER, "No cards from Anki yet: set up the add-on (see /start) and sync.")
+        await context.bot.send_message(USER, "No cards from Anki yet: set up the add-on (see the README) and sync.")
         return
     items, others = await asyncio.to_thread(gather, snapshot)
     await asyncio.to_thread(keep, items)
@@ -169,9 +168,7 @@ async def look_up(update, context):
 async def start(update, context):
     await update.message.reply_text(
         f"Each morning at {HOUR}:00: the words Anki has in play, each in a real passage. 🔁 swaps a "
-        "passage for the next best. Send any word to see it in use. /today sends the words now.\n\n"
-        "The add-on, in Anki under Tools, Add-ons, Config, takes:\n"
-        f'"url": "{URL}/anki",\n"key": "{KEY}"',
+        "passage for the next best. Send any word to see it in use. /today sends the words now.",
     )
 
 
