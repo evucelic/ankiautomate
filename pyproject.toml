@@ -9,6 +9,8 @@ dependencies = [
     "sudachipy",
     "sudachidict-core",
     "playwright",
+    "python-telegram-bot[job-queue]",
+    "tzdata",
 ]
 
 [project.optional-dependencies]

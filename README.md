@@ -30,6 +30,20 @@ set, different each review. **None** leaves them off.
 Words that never need furigana, and readings the tokenizer gets wrong, are set under
 **Preferences**.
 
+## Telegram bot
+
+Each morning it sends the words Anki has in play: missed in the last two days, just learned, due,
+and the next new cards, each in a real passage: a paragraph from the most bookmarked articles on
+Hatena Bookmark, from note, or from Bluesky, linked to read in full. The word is bold, and other
+words first studied in the last two weeks are underlined. 🔁 swaps a passage for the next best.
+Send it any word to see it in use; `/today` sends the words at once.
+
+**The add-on** sends the bot the cards in play after every sync, so the words are as fresh as the
+last sync on your computer. Copy `addon` into Anki's add-on folder (Tools, Add-ons, View Files)
+as `anki_words`, restart Anki, and fill in its config with the url and key the bot gives on
+`/start`. Any note type works: the word is found by its field names, as on the page, and kanji
+cards are skipped.
+
 ## Note types
 
 A card goes into the note type of its deck's newest note. **Fields of …**, under the card, shows
