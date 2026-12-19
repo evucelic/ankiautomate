@@ -40,9 +40,10 @@ Send it any word to see it in use; `/today` sends the words at once.
 
 **The add-on** sends the bot the cards in play after every sync, so the words are as fresh as the
 last sync on your computer. Copy `addon` into Anki's add-on folder (Tools, Add-ons, View Files)
-as `anki_words`, restart Anki, and fill in its config with the url and key the bot gives on
-`/start`. Any note type works: the word is found by its field names, as on the page, and kanji
-cards are skipped.
+as `anki_words`, restart Anki, and fill in its config: the url is the proxy's address + `/anki`,
+and the key comes from the token, by `python -c "from app.bot import KEY; print(KEY)"` with
+`TELEGRAM_TOKEN` set. Any note type works: the word is found by its field names, as on the page,
+and kanji cards are skipped.
 
 **The widget** for a phone's home screen reads `GET /widget` on the same url: the review streak,
 reviews per day for five weeks, and the day's words each with its best passage. The add-on sends
@@ -52,8 +53,7 @@ each sync. Anyone with the url can read it; it holds nothing else.
 **The server** runs the image each push to `main` builds, with `compose.yml`, behind an HTTPS proxy
 on the `edge` network that forwards the url to `ankiautomate:8000`. `.env` beside it holds
 `TELEGRAM_TOKEN`; `TELEGRAM_USER`, your user id (without it the bot answers no one and logs the
-id of whoever writes); and `PUBLIC_URL`, the proxy's address. `DIGEST_HOUR` (8) and `TIMEZONE`
-(CET) set when the words go out.
+id of whoever writes). `DIGEST_HOUR` (8) and `TIMEZONE` (CET) set when the words go out.
 
 ## Note types
 
