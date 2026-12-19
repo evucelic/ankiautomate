@@ -48,7 +48,9 @@ and kanji cards are skipped.
 **The widget** for a phone's home screen reads `GET /widget` on the same url: the review streak,
 reviews per day for five weeks, and the day's words each with its best passage. The add-on sends
 the daily review and new note counts with the cards, and the bot looks the words up again after
-each sync. Anyone with the url can read it; it holds nothing else.
+each sync. Anyone with the url can read it; it holds nothing else. The `widget` workflow copies it
+each hour to https://evucelic.github.io/ankiautomate/widget.json, for widgets that take only
+ordinary hostnames.
 
 **The server** runs the image each push to `main` builds, with `compose.yml`, behind an HTTPS proxy
 on the `edge` network that forwards the url to `ankiautomate:8000`. `.env` beside it holds
