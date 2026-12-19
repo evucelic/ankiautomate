@@ -1,6 +1,7 @@
 """The Telegram bot: each morning, the words Anki has in play, each in a real passage from
 popular articles and posts. A word sent to it comes back in its best passages. The Anki
-add-on in addon/ sends it the cards in play after each sync, by HTTP on port 8000.
+add-on in addon/ sends it the cards in play after each sync, by HTTP on port 8000, where
+GET /widget serves the phone widget the streak and the day's words, to anyone.
 
 Reads TELEGRAM_TOKEN; TELEGRAM_USER, the one user it answers; PUBLIC_URL, the HTTPS
 address port 8000 is served at; DIGEST_HOUR (8) and TIMEZONE (CET), when the words go out.
@@ -15,7 +16,9 @@ import json
 import logging
 import os
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from zoneinfo import ZoneInfo
 
@@ -38,6 +41,9 @@ LIMIT = 10_000_000
 STALE = datetime.timedelta(days=2)
 # A lookup longer than this is a sentence, not a word.
 LONGEST_WORD = 20
+# Days of reviews the widget gets, five weeks.
+SHOWN = 35
+KEEPING = threading.Lock()
 HEADINGS = {kind: heading for kind, _, heading in today.KINDS}
 QUIET = {"parse_mode": ParseMode.HTML, "link_preview_options": LinkPreviewOptions(is_disabled=True)}
 
@@ -100,12 +106,44 @@ def gather(snapshot):
     return items, others
 
 
+def keep(items):
+    """Save the day's words, each with its best passage, for the widget."""
+    kept = [
+        {**{k: item[k] for k in ("word", "kind", "reading", "meaning")}, **(asdict(item["contexts"][0]) if item["contexts"] else {})}
+        for item in items
+    ]
+    with KEEPING:
+        today.save(kept, today.WORDS)
+
+
+def refresh():
+    """Find the latest snapshot's words in use, for the widget."""
+    keep(gather(today.load(today.SNAPSHOT))[0])
+
+
+def board(now):
+    """What the widget shows: the streak, reviews per day, and the day's words."""
+    snapshot = today.load(today.SNAPSHOT)
+    if not snapshot:
+        return {"synced": None, "streak": 0, "reviews_today": 0, "added_today": 0, "days": [0] * SHOWN, "words": []}
+    days = today.history(snapshot["stats"], now)
+    return {
+        "synced": datetime.datetime.fromtimestamp(snapshot["synced"], ZONE).isoformat(),
+        "streak": today.streak(days["reviews"]),
+        "reviews_today": days["reviews"][-1],
+        "added_today": days["added"][-1],
+        "days": days["reviews"][-SHOWN:],
+        "words": today.load(today.WORDS) or [],
+    }
+
+
 async def send_digest(context):
-    snapshot = today.load()
+    snapshot = today.load(today.SNAPSHOT)
     if not snapshot:
         await context.bot.send_message(USER, "No cards from Anki yet: set up the add-on (see /start) and sync.")
         return
     items, others = await asyncio.to_thread(gather, snapshot)
+    await asyncio.to_thread(keep, items)
     if not items:
         await context.bot.send_message(USER, "No words in play: nothing missed, learned, due or new.")
         return
@@ -137,7 +175,7 @@ async def look_up(update, context):
     if len(word) > LONGEST_WORD:
         await update.message.reply_text("Send one word.")
         return
-    snapshot = today.load()
+    snapshot = today.load(today.SNAPSHOT)
     others = today.recent(snapshot) if snapshot else frozenset()
     contexts = today.ranked(word, await asyncio.to_thread(media.contexts, word), others)
     if not contexts:
@@ -160,7 +198,18 @@ async def ignore(update, context):
 
 
 class Receiver(BaseHTTPRequestHandler):
-    """Takes the add-on's snapshot: POST /anki with the key as a bearer token."""
+    """Takes the add-on's snapshot, POST /anki with the key as a bearer token, and serves
+    the widget's GET /widget."""
+
+    def do_GET(self):
+        if self.path != "/widget":
+            return self.send_error(404)
+        body = json.dumps(board(time.time()), ensure_ascii=False).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_POST(self):
         size = int(self.headers.get("Content-Length") or 0)
@@ -171,9 +220,10 @@ class Receiver(BaseHTTPRequestHandler):
         if not 0 < size <= LIMIT:
             return self.send_error(413)
         try:
-            today.save(today.checked(json.loads(self.rfile.read(size))))
+            today.save(today.checked(json.loads(self.rfile.read(size))), today.SNAPSHOT)
         except ValueError as e:
             return self.send_error(400, str(e))
+        threading.Thread(target=refresh, daemon=True).start()
         self.send_response(204)
         self.end_headers()
 

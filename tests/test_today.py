@@ -43,22 +43,46 @@ def test_recent_words_are_matched_by_their_dictionary_form():
     assert today.recent({"synced": 0, "cards": {"recent": [CORE, KANJI]}}) == {"補償"}
 
 
+STATS = {"cutoff": 86400, "reviews": [0] * today.DAYS, "added": [0] * today.DAYS}
+
+
 def test_a_snapshot_of_the_add_ons_shape_is_taken():
-    snapshot = {"synced": 1.5, "cards": {"recent": [CORE], "next": []}}
+    snapshot = {"synced": 1.5, "cards": {"recent": [CORE], "next": []}, "stats": STATS}
     assert today.checked(snapshot) is snapshot
 
 
 @pytest.mark.parametrize("snapshot", [
     [],
-    {"cards": {}},
-    {"synced": 0, "cards": {"secrets": []}},
-    {"synced": 0, "cards": {"due": [{"Japanese": 1}]}},
-    {"synced": 0, "cards": {"due": [{"Japanese": "x" * 201}]}},
-    {"synced": 0, "cards": {"due": [CORE] * 201}},
+    {"cards": {}, "stats": STATS},
+    {"synced": 0, "cards": {"secrets": []}, "stats": STATS},
+    {"synced": 0, "cards": {"due": [{"Japanese": 1}]}, "stats": STATS},
+    {"synced": 0, "cards": {"due": [{"Japanese": "x" * 201}]}, "stats": STATS},
+    {"synced": 0, "cards": {"due": [CORE] * 201}, "stats": STATS},
+    {"synced": 0, "cards": {}},
+    {"synced": 0, "cards": {}, "stats": {**STATS, "reviews": [0] * 5}},
+    {"synced": 0, "cards": {}, "stats": {**STATS, "added": [-1] * today.DAYS}},
 ])
 def test_anything_else_is_refused(snapshot):
     with pytest.raises(ValueError):
         today.checked(snapshot)
+
+
+def test_the_days_since_the_snapshot_count_as_none():
+    stats = {**STATS, "reviews": [0] * (today.DAYS - 1) + [7]}
+    assert today.history(stats, 86399)["reviews"][-1] == 7
+    assert today.history(stats, 86400 + 3600)["reviews"][-2:] == [7, 0]
+    assert len(today.history(stats, 10 * 86400)["added"]) == today.DAYS
+
+
+@pytest.mark.parametrize("reviews, run", [
+    ([0, 3, 5, 2], 3),
+    ([3, 5, 2, 0], 3),
+    ([3, 0, 2, 0], 1),
+    ([3, 5, 0, 0], 0),
+    ([1, 1, 1, 1], 4),
+])
+def test_the_streak_runs_through_today_or_yesterday_before_todays_first_review(reviews, run):
+    assert today.streak(reviews) == run
 
 
 def test_likes_on_a_post_beat_bookmarks_of_a_thinner_page():

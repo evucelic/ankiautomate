@@ -1,5 +1,5 @@
-"""The words Anki has in play, from the add-on's latest snapshot, and the best real
-passage for each."""
+"""The words Anki has in play, from the add-on's latest snapshot, the best real passage for
+each, and the review streak."""
 
 import html
 import json
@@ -12,6 +12,8 @@ from sudachipy import SplitMode
 from app import anki, furigana, notetypes
 
 SNAPSHOT = Path("data/anki.json")
+# The day's words, each with its best passage, for the phone widget.
+WORDS = Path("data/words.json")
 # Each kind of word the add-on sends, how many go in a digest, and its heading. "recent",
 # the words first studied in the last two weeks, is marked wherever a passage uses them.
 KINDS = (
@@ -24,6 +26,8 @@ TOTAL = 8
 # The add-on sends at most this many cards of a kind, and a field at most this long, as
 # addon/cards.py sends them.
 CARDS, FIELD = 200, 200
+# Days of reviews and new notes the add-on sends, as addon/cards.py counts them.
+DAYS = 365
 # How many of a unit make one step of popularity, and how much a passage from there is
 # worth: articles (bookmarked or hearted) first, then posts.
 SCALE = {"likes": 10, "bookmarks": 10, "hearts": 10}
@@ -36,7 +40,8 @@ POLITICS = re.compile("総理|首相|政権|内閣|政党|与党|野党|議員|�
 
 def checked(snapshot):
     """`snapshot` if it has the shape the add-on sends, else ValueError: {"synced": time,
-    "cards": {kind: [{field name: value}]}}."""
+    "cards": {kind: [{field name: value}]}, "stats": {"cutoff": time, "reviews": [n],
+    "added": [n]}}."""
     if not isinstance(snapshot, dict) or not isinstance(snapshot.get("synced"), (int, float)):
         raise ValueError("not a snapshot")
     cards = snapshot.get("cards")
@@ -45,7 +50,16 @@ def checked(snapshot):
     for found in cards.values():
         if not isinstance(found, list) or len(found) > CARDS or not all(map(well_formed, found)):
             raise ValueError("malformed cards")
+    stats = snapshot.get("stats")
+    if not isinstance(stats, dict) or not isinstance(stats.get("cutoff"), int) or not all(
+        counts(stats.get(name)) for name in ("reviews", "added")
+    ):
+        raise ValueError("malformed stats")
     return snapshot
+
+
+def counts(found):
+    return isinstance(found, list) and len(found) == DAYS and all(isinstance(n, int) and n >= 0 for n in found)
 
 
 def well_formed(fields):
@@ -54,15 +68,32 @@ def well_formed(fields):
     )
 
 
-def save(snapshot):
-    temporary = SNAPSHOT.with_suffix(".tmp")
-    temporary.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
-    temporary.replace(SNAPSHOT)
+def save(data, path):
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    temporary.replace(path)
 
 
-def load():
-    """The latest snapshot, None before the add-on has sent one."""
-    return json.loads(SNAPSHOT.read_text(encoding="utf-8")) if SNAPSHOT.exists() else None
+def load(path):
+    """What was last saved at `path`, None before anything was."""
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
+def history(stats, now):
+    """Reviews and new notes per day through the day of `now`, DAYS of each, the oldest
+    first: the days since the snapshot had none."""
+    late = max(0, int((now - stats["cutoff"]) // 86400) + 1)
+    return {name: (stats[name] + [0] * late)[-DAYS:] for name in ("reviews", "added")}
+
+
+def streak(reviews):
+    """Days in a row with reviews, through today, or through yesterday before today's first."""
+    run = 0
+    for n in reversed(reviews if reviews[-1] else reviews[:-1]):
+        if not n:
+            break
+        run += 1
+    return run
 
 
 def clean(value):

@@ -31,13 +31,29 @@ def test_the_digest_says_how_old_its_words_are():
     assert text.startswith("<i>Anki as of 01 Jan 01:00, sync it on your computer for fresher words</i>")
 
 
+def test_the_widget_keeps_each_word_with_its_best_passage(tmp_path, monkeypatch):
+    monkeypatch.setattr(today, "WORDS", tmp_path / "words.json")
+    bot.keep([
+        {"word": "怠る", "kind": "missed", "reading": "おこたる", "meaning": "to neglect", "at": 1,
+         "contexts": [context("確認を怠った。", 5), context("点検を怠った。", 3)]},
+        {"word": "補償", "kind": "due", "reading": "", "meaning": "", "at": 0, "contexts": []},
+    ])
+    first, second = today.load(today.WORDS)
+    assert (first["word"], first["passage"], first["votes"]) == ("怠る", "確認を怠った。", 5)
+    assert second == {"word": "補償", "kind": "due", "reading": "", "meaning": ""}
+
+
 @pytest.fixture
 def receiver(tmp_path, monkeypatch):
-    """The add-on's endpoint on a free port, saving to a temporary file."""
+    """The add-on's endpoint on a free port, saving to temporary files, counting the
+    refreshes it starts."""
     monkeypatch.setattr(today, "SNAPSHOT", tmp_path / "anki.json")
+    monkeypatch.setattr(today, "WORDS", tmp_path / "words.json")
+    refreshes = []
+    monkeypatch.setattr(bot, "refresh", lambda: refreshes.append(1))
     server = ThreadingHTTPServer(("127.0.0.1", 0), bot.Receiver)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{server.server_port}"
+    yield f"http://127.0.0.1:{server.server_port}", refreshes
     server.shutdown()
 
 
@@ -49,12 +65,36 @@ def post(url, body, key=bot.KEY):
         return e.code
 
 
-SNAPSHOT = json.dumps({"synced": 1, "cards": {"recent": [{"Japanese": "怠る"}]}}).encode()
+def get(url):
+    try:
+        with urllib.request.urlopen(url) as response:
+            return response.status, json.load(response)
+    except urllib.error.HTTPError as e:
+        return e.code, None
 
 
-def test_the_add_ons_snapshot_is_saved(receiver):
-    assert post(f"{receiver}/anki", SNAPSHOT) == 204
-    assert today.load()["cards"]["recent"] == [{"Japanese": "怠る"}]
+REVIEWS = [0] * (today.DAYS - 4) + [5, 0, 2, 9]
+STATS = {"cutoff": 2_000_000_000, "reviews": REVIEWS, "added": [0] * (today.DAYS - 1) + [3]}
+SNAPSHOT = json.dumps({"synced": 1, "cards": {"recent": [{"Japanese": "怠る"}]}, "stats": STATS}).encode()
+
+
+def test_the_add_ons_snapshot_is_saved_and_its_words_looked_up(receiver):
+    url, refreshes = receiver
+    assert post(f"{url}/anki", SNAPSHOT) == 204
+    assert today.load(today.SNAPSHOT)["cards"]["recent"] == [{"Japanese": "怠る"}]
+    assert refreshes == [1]
+
+
+def test_the_widget_gets_the_streak_and_the_days_words(receiver):
+    url, _ = receiver
+    assert get(f"{url}/widget") == (200, {"synced": None, "streak": 0, "reviews_today": 0, "added_today": 0,
+                                          "days": [0] * bot.SHOWN, "words": []})
+    post(f"{url}/anki", SNAPSHOT)
+    today.save([{"word": "怠る"}], today.WORDS)
+    status, board = get(f"{url}/widget")
+    assert (status, board["streak"], board["reviews_today"], board["added_today"]) == (200, 2, 9, 3)
+    assert board["days"] == REVIEWS[-bot.SHOWN:] and board["words"] == [{"word": "怠る"}]
+    assert get(f"{url}/anki") == (404, None)
 
 
 @pytest.mark.parametrize("path, body, key, status", [
@@ -65,5 +105,6 @@ def test_the_add_ons_snapshot_is_saved(receiver):
     ("/anki", b'{"synced": 1, "cards": {"recent": "x"}}', bot.KEY, 400),
 ])
 def test_anything_else_is_turned_away_unsaved(receiver, path, body, key, status):
-    assert post(f"{receiver}{path}", body, key) == status
-    assert today.load() is None
+    url, refreshes = receiver
+    assert post(f"{url}{path}", body, key) == status
+    assert today.load(today.SNAPSHOT) is None and refreshes == []

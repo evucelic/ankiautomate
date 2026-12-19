@@ -44,6 +44,11 @@ as `anki_words`, restart Anki, and fill in its config with the url and key the b
 `/start`. Any note type works: the word is found by its field names, as on the page, and kanji
 cards are skipped.
 
+**The widget** for a phone's home screen reads `GET /widget` on the same url: the review streak,
+reviews per day for five weeks, and the day's words each with its best passage. The add-on sends
+the daily review and new note counts with the cards, and the bot looks the words up again after
+each sync. Anyone with the url can read it; it holds nothing else.
+
 **The server** runs the image each push to `main` builds, with `compose.yml`, behind an HTTPS proxy
 on the `edge` network that forwards the url to `ankiautomate:8000`. `.env` beside it holds
 `TELEGRAM_TOKEN`; `TELEGRAM_USER`, your user id (without it the bot answers no one and logs the
