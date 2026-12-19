@@ -1,0 +1,25 @@
+services:
+  bot:
+    image: ghcr.io/evucelic/ankiautomate:${IMAGE_TAG:-latest}
+    # The edge proxy reaches the add-on's endpoint by this name, on port 8000.
+    container_name: ankiautomate
+    env_file: .env
+    # The add-on's latest snapshot.
+    volumes:
+      - ./data:/app/data
+    networks: [edge]
+    mem_limit: 400m
+    cpus: 0.5
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+networks:
+  edge:
+    external: true
