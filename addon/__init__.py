@@ -29,7 +29,7 @@ def send():
         except Exception as e:
             tooltip(f"Anki words: not sent to the bot ({e})")
 
-    mw.taskman.run_in_background(post, done)
+    mw.taskman.run_in_background(post, done, uses_collection=False)
 
 
 gui_hooks.sync_did_finish.append(send)
