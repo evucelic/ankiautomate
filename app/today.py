@@ -9,6 +9,7 @@ from sudachipy import SplitMode
 from app import anki, furigana, notetypes
 
 SNAPSHOT = Path("data/anki.json")
+WORDS = Path("data/words.json")
 KINDS = (
     ("missed", 4, "Missed"),
     ("learned", 3, "Just learned"),
@@ -17,6 +18,7 @@ KINDS = (
 )
 TOTAL = 8
 CARDS, FIELD = 200, 200
+DAYS = 365
 SCALE = {"likes": 10, "bookmarks": 10, "hearts": 10}
 WEIGHT = {"likes": 0.8, "bookmarks": 1, "hearts": 0.9}
 FULL = 120
@@ -33,7 +35,16 @@ def checked(snapshot):
     for found in cards.values():
         if not isinstance(found, list) or len(found) > CARDS or not all(map(well_formed, found)):
             raise ValueError("malformed cards")
+    stats = snapshot.get("stats")
+    if not isinstance(stats, dict) or not isinstance(stats.get("cutoff"), int) or not all(
+        counts(stats.get(name)) for name in ("reviews", "added")
+    ):
+        raise ValueError("malformed stats")
     return snapshot
+
+
+def counts(found):
+    return isinstance(found, list) and len(found) == DAYS and all(isinstance(n, int) and n >= 0 for n in found)
 
 
 def well_formed(fields):
@@ -42,14 +53,30 @@ def well_formed(fields):
     )
 
 
-def save(snapshot):
-    temporary = SNAPSHOT.with_suffix(".tmp")
-    temporary.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
-    temporary.replace(SNAPSHOT)
+def save(data, path):
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    temporary.replace(path)
 
 
-def load():
-    return json.loads(SNAPSHOT.read_text(encoding="utf-8")) if SNAPSHOT.exists() else None
+def load(path):
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
+def history(stats, now):
+    """Oldest first, with zeros for days the snapshot doesn't have."""
+    late = max(0, int((now - stats["cutoff"]) // 86400) + 1)
+    return {name: (stats[name] + [0] * late)[-DAYS:] for name in ("reviews", "added")}
+
+
+def streak(reviews):
+    """Counts from yesterday until today's first review."""
+    run = 0
+    for n in reversed(reviews if reviews[-1] else reviews[:-1]):
+        if not n:
+            break
+        run += 1
+    return run
 
 
 def clean(value):
