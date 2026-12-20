@@ -8,6 +8,8 @@ on:
 
 concurrency: widget
 
+permissions: {}
+
 jobs:
   copy:
     runs-on: ubuntu-latest
@@ -20,7 +22,7 @@ jobs:
           mkdir site
           curl -fsS --max-time 30 https://ankiautomate.13.62.238.184.sslip.io/widget -o site/widget.json
           python3 -m json.tool site/widget.json > /dev/null
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
           path: site
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
