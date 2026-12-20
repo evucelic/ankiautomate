@@ -3,13 +3,14 @@ import pytest
 from app import media, today
 from app.media import Context
 
-TAKOBOTO = {"Japanese": "怠る", "Reading": "おこたる", "Meaning": "to neglect"}
-KANJI = {"Kanji": "怠", "Onyomi": "タイ", "English": "neglect"}
-CORE = {"Vocabulary-Kanji": "補償", "Vocabulary-Kana": "ほしょう", "Vocabulary-English": "compensation"}
+TAKOBOTO = {"deck": "Takoboto", "fields": {"Japanese": "怠る", "Reading": "おこたる", "Meaning": "to neglect"}}
+KANJI = {"deck": "Kanji", "fields": {"Kanji": "怠", "Onyomi": "タイ", "English": "neglect"}}
+CORE = {"deck": "Core", "fields": {"Vocabulary-Kanji": "補償", "Vocabulary-Kana": "ほしょう", "Vocabulary-English": "compensation"}}
+GRAMMAR = {"deck": "grammar", "fields": {"Grammar": "たとえ〜ても", "Meaning": "even if", "Formation": "たとえ + Vて + も"}}
 
 
 def context(passage, votes, unit="likes"):
-    return Context(passage, "Bluesky", "", f"https://example.com/{passage}", votes, unit)
+    return Context(passage, "Bluesky", "", f"https://example.com/{passage}", votes, unit, "2026-12-03")
 
 
 def test_a_field_loses_markup_and_keeps_its_words_apart():
@@ -20,23 +21,44 @@ def test_a_word_loses_its_furigana():
     assert today.bare(today.clean("<b> 現[あらわ]</b>れる")) == "現れる"
 
 
-def test_words_come_from_any_vocabulary_note_type_the_urgent_kinds_first():
-    snapshot = {"synced": 0, "cards": {"due": [CORE], "missed": [TAKOBOTO]}}
-    assert today.words(snapshot) == [
-        {"word": "怠る", "kind": "missed", "reading": "おこたる", "meaning": "to neglect"},
-        {"word": "補償", "kind": "due", "reading": "ほしょう", "meaning": "compensation"},
+def test_words_come_from_any_vocabulary_note_type_with_their_deck():
+    snapshot = {"synced": 0, "cards": {"due": [CORE, TAKOBOTO]}}
+    assert today.candidates(snapshot, "due") == [
+        {"word": "補償", "deck": "Core", "reading": "ほしょう", "meaning": "compensation", "kind": "due"},
+        {"word": "怠る", "deck": "Takoboto", "reading": "おこたる", "meaning": "to neglect", "kind": "due"},
     ]
 
 
+def test_words_come_from_the_chosen_decks_alone():
+    snapshot = {"synced": 0, "cards": {"due": [CORE, TAKOBOTO], "new": [GRAMMAR]}}
+    assert [w["word"] for w in today.candidates(snapshot, "due", ["Takoboto"])] == ["怠る"]
+    assert today.decks(snapshot) == ["Core", "Takoboto", "grammar"]
+
+
 def test_a_kanji_card_and_a_word_seen_already_give_no_word():
-    snapshot = {"synced": 0, "cards": {"missed": [KANJI, TAKOBOTO], "due": [TAKOBOTO]}}
-    assert [w["word"] for w in today.words(snapshot)] == ["怠る"]
+    snapshot = {"synced": 0, "cards": {"due": [KANJI, TAKOBOTO, TAKOBOTO]}}
+    assert [w["word"] for w in today.candidates(snapshot, "due")] == ["怠る"]
 
 
-def test_a_word_in_kanji_goes_before_one_in_kana_alone():
-    kana = {"Japanese": "ところ"}
-    snapshot = {"synced": 0, "cards": {"due": [kana, CORE, TAKOBOTO]}}
-    assert [w["word"] for w in today.words(snapshot)] == ["補償", "怠る"]
+def test_a_grammar_point_is_found_by_its_longest_literal_part():
+    assert today.entry(GRAMMAR) == {"word": "たとえ", "deck": "grammar", "reading": "たとえ〜ても", "meaning": "even if"}
+
+
+@pytest.mark.parametrize("title, found", [
+    ("ばかりでなく", "ばかりでなく"),
+    ("～としたら", "としたら"),
+    ("なんか・なんて", "なんか"),
+    ("A が いちばん～ (A ga ichiban～)", "がいちばん"),
+])
+def test_a_grammar_point_drops_its_gaps_alternatives_and_romaji(title, found):
+    assert today.point(title) == found
+
+
+def test_words_picked_lately_are_known_from_their_days_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(today, "FOUND", tmp_path / "found")
+    for date, word in (("2026-12-01", "補償"), ("2026-12-02", "怠る"), ("2026-12-03", "給付")):
+        today.save({"words": [{"word": word}]}, today.FOUND / f"{date}.json")
+    assert today.shown(2) == {"怠る", "給付"}
 
 
 def test_recent_words_are_matched_by_their_dictionary_form():
@@ -47,7 +69,7 @@ STATS = {"cutoff": 86400, "reviews": [0] * today.DAYS, "added": [0] * today.DAYS
 
 
 def test_a_snapshot_of_the_add_ons_shape_is_taken():
-    snapshot = {"synced": 1.5, "cards": {"recent": [CORE], "next": []}, "stats": STATS}
+    snapshot = {"synced": 1.5, "cards": {"recent": [CORE], "new": []}, "stats": STATS}
     assert today.checked(snapshot) is snapshot
 
 
@@ -55,8 +77,9 @@ def test_a_snapshot_of_the_add_ons_shape_is_taken():
     [],
     {"cards": {}, "stats": STATS},
     {"synced": 0, "cards": {"secrets": []}, "stats": STATS},
-    {"synced": 0, "cards": {"due": [{"Japanese": 1}]}, "stats": STATS},
-    {"synced": 0, "cards": {"due": [{"Japanese": "x" * 201}]}, "stats": STATS},
+    {"synced": 0, "cards": {"due": [{"deck": "Core", "fields": {"Japanese": 1}}]}, "stats": STATS},
+    {"synced": 0, "cards": {"due": [{"deck": "Core", "fields": {"Japanese": "x" * 201}}]}, "stats": STATS},
+    {"synced": 0, "cards": {"due": [{"Japanese": "怠る"}]}, "stats": STATS},
     {"synced": 0, "cards": {"due": [CORE] * 201}, "stats": STATS},
     {"synced": 0, "cards": {}},
     {"synced": 0, "cards": {}, "stats": {**STATS, "reviews": [0] * 5}},
@@ -91,6 +114,13 @@ def test_likes_on_a_post_beat_bookmarks_of_a_thinner_page():
     assert today.ranked("頑なに", [bookmarked, liked]) == [liked, bookmarked]
 
 
+def test_news_ranks_with_well_bookmarked_articles():
+    news = context("担当者が確認を怠ったとして、市は処分を決めた。", 0, "news")
+    thin = context("点検を怠った方のミスだ。", 50, "bookmarks")
+    popular = context("宿題を怠った話。", 3000, "bookmarks")
+    assert today.ranked("怠る", [thin, news, popular]) == [popular, news, thin]
+
+
 def test_a_passage_holding_other_studied_words_ranks_higher():
     plain = context("点検を怠った方のミスだ。", 100)
     both = context("補償の確認を怠った会社だ。", 100)
@@ -105,7 +135,7 @@ def test_a_substantial_passage_beats_a_short_one_as_popular():
 
 def test_a_page_gives_one_passage_its_best():
     best = context("確認を怠った。", 9)
-    other = media.Context("点検を怠った。", "Bluesky", "", best.url, 5, "likes")
+    other = media.Context("点検を怠った。", "Bluesky", "", best.url, 5, "likes", "2026-12-03")
     assert today.ranked("怠る", [other, best]) == [best]
 
 

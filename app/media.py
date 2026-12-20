@@ -1,9 +1,11 @@
 import html
 import ipaddress
+import json
 import logging
 import re
 import socket
 from dataclasses import dataclass
+from email.utils import parsedate_to_datetime
 from urllib.parse import quote
 
 import httpx
@@ -36,6 +38,8 @@ CLIENT = httpx.Client(
         "Accept-Language": "ja,en;q=0.5",
     },
 )
+# Google's cookie question for the EU
+CLIENT.cookies.set("SOCS", "CAI", domain=".google.com")
 SENTENCE = re.compile(r"[^。！？!?]+[。！？!?」』）)]*")
 # leftover quotes at the start, and the site name at the end of a headline
 LEAD = re.compile(r"^[>＞』」】）)\s]+")
@@ -59,6 +63,8 @@ class Context:
     url: str
     votes: int
     unit: str
+    # YYYY-MM-DD
+    date: str
 
 
 def text(markup):
@@ -117,7 +123,7 @@ def bluesky(word):
         handle, key = post["author"]["handle"], post["uri"].rsplit("/", 1)[1]
         url = f"https://bsky.app/profile/{handle}/post/{key}"
         for p in passages(word, [post["record"]["text"]]):
-            yield Context(p, "Bluesky", "", url, post["likeCount"], "likes")
+            yield Context(p, "Bluesky", "", url, post["likeCount"], "likes", post["record"]["createdAt"][:10])
 
 
 def note(word, posts=3):
@@ -128,7 +134,7 @@ def note(word, posts=3):
         body = CLIENT.get(f"https://note.com/api/v3/notes/{item['key']}").raise_for_status().json()["data"]["body"]
         url = f"https://note.com/{item['user']['urlname']}/n/{item['key']}"
         for p in passages(word, [text(p) for p in PARAGRAPH.findall(body or "")]):
-            yield Context(p, "note", item["name"], url, item["like_count"], "hearts")
+            yield Context(p, "note", item["name"], url, item["like_count"], "hearts", item["publish_at"][:10])
 
 
 def hatena(word, pages=5):
@@ -137,9 +143,10 @@ def hatena(word, pages=5):
         params={"mode": "rss", "sort": "popular", "target": "all", "users": 3, "date_range": "1y"},
     ).raise_for_status().text
     for item in re.findall(r"<item .*?</item>", feed, re.S)[:pages]:
-        title, url, lead, count = (
+        # first bookmarked
+        title, url, lead, count, date = (
             html.unescape(re.search(f"<{tag}>(.*?)</{tag}>", item, re.S).group(1))
-            for tag in ("title", "link", "description", "hatena:bookmarkcount")
+            for tag in ("title", "link", "description", "hatena:bookmarkcount", "dc:date")
         )
         # some have the site twice: "… | Lab（Lab） - Lab"
         title = SITE.sub("", SITE.sub("", title))
@@ -149,10 +156,44 @@ def hatena(word, pages=5):
         except (httpx.HTTPError, LookupError):
             paragraphs = []
         for p in passages(word, paragraphs or [lead]):
-            yield Context(p, "Hatena", title, url, int(count), "bookmarks")
+            yield Context(p, "Hatena", title, url, int(count), "bookmarks", date[:10])
 
 
-SOURCES = (hatena, note, bluesky)
+def unwrapped(link):
+    """Google only gives the real link to its own pages."""
+    key = link.split("/articles/")[1].split("?")[0]
+    page = CLIENT.get(f"https://news.google.com/rss/articles/{key}").raise_for_status().text
+    sign, stamp = (re.search(f'data-n-a-{name}="([^"]+)"', page).group(1) for name in ("sg", "ts"))
+    options = [["X", "X", ["X", "X"], None, None, 1, 1, "US:en", None, 1, None, None, None, None, None, 0, 1],
+               "X", "X", 1, [1, 1, 1], 1, 1, None, 0, 0, None, 0]
+    request = ["Fbv4je", json.dumps(["garturlreq", options, key, int(stamp), sign])]
+    found = CLIENT.post(
+        "https://news.google.com/_/DotsSplashUi/data/batchexecute",
+        data={"f.req": json.dumps([[request]])},
+    ).raise_for_status().text
+    return json.loads(json.loads(found.split("\n\n")[1])[0][2])[1]
+
+
+def news(word, articles=10):
+    feed = CLIENT.get(
+        "https://news.google.com/rss/search", params={"q": word, "hl": "ja", "gl": "JP", "ceid": "JP:ja"}
+    ).raise_for_status().text
+    for item in re.findall(r"<item>(.*?)</item>", feed, re.S)[:articles]:
+        title, link, posted, outlet = (
+            html.unescape(re.search(f"<{tag}[^>]*>(.*?)</{tag}>", item, re.S).group(1))
+            for tag in ("title", "link", "pubDate", "source")
+        )
+        try:
+            url = unwrapped(link)
+            paragraphs = article(url)
+        except (httpx.HTTPError, LookupError, AttributeError, ValueError):
+            continue
+        date = parsedate_to_datetime(posted).date().isoformat()
+        for p in passages(word, paragraphs):
+            yield Context(p, outlet, SITE.sub("", SITE.sub("", title)), url, 0, "news", date)
+
+
+SOURCES = (news, hatena, note, bluesky)
 
 
 def contexts(word):

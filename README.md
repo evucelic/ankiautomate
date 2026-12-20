@@ -32,23 +32,27 @@ Words that never need furigana, and readings the tokenizer gets wrong, are set u
 
 ## Telegram bot
 
-Each morning it sends the words Anki has in play: missed in the last two days, just learned, due,
-and the next new cards, each in a real passage: a paragraph from the most bookmarked articles on
-Hatena Bookmark, from note, or from Bluesky, linked to read in full. The word is bold, and other
-words first studied in the last two weeks are underlined. 🔁 swaps a passage for the next best.
-Send it any word to see it in use; `/today` sends the words at once.
+Each morning it sends two words: one due, of the cards first studied in the last month, and one
+new, of the next in a deck's queue, each from a random one of the decks ticked in `/decks`, and
+not one sent in the last two weeks. A grammar card counts as well, found by its pattern's longest
+literal part. Each word comes in its own message with a real passage, dated and linked to read in
+full: a paragraph from the latest news that Google News finds, from the most bookmarked articles
+on Hatena Bookmark, from note, or from Bluesky. The news goes first; a button per source shows its
+best passage, and 🔁 the next one. The word is bold, and other words first studied in the last two
+weeks are underlined. `/today` picks two other words at once; send it any word to see it in use.
+Each day's words and passages are kept in `data/found`, one file a day.
 
 **The add-on** sends the bot the cards in play after every sync, so the words are as fresh as the
 last sync on your computer. Copy `addon` into Anki's add-on folder (Tools, Add-ons, View Files)
 as `anki_words`, restart Anki, and fill in its config: the url is the proxy's address + `/anki`,
 and the key comes from the token, by `python -c "from app.bot import KEY; print(KEY)"` with
 `TELEGRAM_TOKEN` set. Any note type works: the word is found by its field names, as on the page,
-and kanji cards are skipped.
+a note with a field named for grammar holds a grammar point, and kanji cards are skipped.
 
 **The widget** for a phone's home screen reads `GET /widget` on the same url: the review streak,
-reviews per day for five weeks, and the day's words each with its best passage. The add-on sends
-the daily review and new note counts with the cards, and the bot looks the words up again after
-each sync. Anyone with the url can read it; it holds nothing else. The `widget` workflow copies it
+reviews per day for five weeks, and the day's words each with the passage its message shows. The
+add-on sends the daily review and new note counts with the cards. Anyone with the url can read it;
+it holds nothing else. The `widget` workflow copies it
 each hour to https://evucelic.github.io/ankiautomate/widget.json, for widgets that take only
 ordinary hostnames.
 
