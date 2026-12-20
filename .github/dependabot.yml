@@ -17,3 +17,7 @@ updates:
     directory: /
     schedule: { interval: monthly }
     cooldown: { default-days: 7 }
+    # python-telegram-bot 22.8 takes httpx below 0.29.
+    ignore:
+      - dependency-name: httpx
+        versions: [">=0.29"]
