@@ -5,7 +5,7 @@ import threading
 
 from sudachipy import Dictionary, SplitMode
 
-TOKENIZER = Dictionary(dict="core").create()
+TOKENIZER = Dictionary(dict="core").tokenizer()
 # The tokenizer serves one call at a time, and requests arrive on several threads.
 LOCK = threading.Lock()
 
