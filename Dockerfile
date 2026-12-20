@@ -1,8 +1,11 @@
-FROM python:3.12-slim
+# python:3.12-slim, updated by Dependabot
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 WORKDIR /app
-COPY pyproject.toml .
+COPY requirements-bot.txt .
+RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements-bot.txt && useradd --uid 1000 app
 COPY app app
-RUN pip install --no-cache-dir . && useradd --uid 1000 app
+# fail the build if a module is missing
+RUN python -c "import app.bot"
 # owner of the data folder on the server
 USER app
 CMD ["python", "-m", "app.bot"]
