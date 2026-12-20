@@ -1,4 +1,5 @@
-"""The Telegram bot: each morning, the words Anki has in play, each in a real passage from
+"""The Telegram bot: each morning, two words Anki has in play, one due and one new, each from
+a random one of the chosen decks and in its own message with real passages from the news and
 popular articles and posts. A word sent to it comes back in its best passages. The Anki
 add-on in addon/ sends it the cards in play after each sync, by HTTP on port 8000, where
 GET /widget serves the phone widget the streak and the day's words, to anyone.
@@ -15,9 +16,9 @@ import html
 import json
 import logging
 import os
+import random
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from zoneinfo import ZoneInfo
@@ -34,7 +35,7 @@ ZONE = ZoneInfo(os.environ.get("TIMEZONE") or "CET")
 HOUR = int(os.environ.get("DIGEST_HOUR") or 8)
 # The add-on's key, derived from the token so the server needs no setting of its own.
 KEY = hmac.new(TOKEN.encode(), b"anki add-on", hashlib.sha256).hexdigest()[:32]
-# Room for the add-on's largest snapshot: five kinds of 200 cards with long fields.
+# Room for the add-on's largest snapshot: three kinds of 200 cards with long fields.
 LIMIT = 10_000_000
 # A snapshot older than this is called out, as words missed or learned since are not in it.
 STALE = datetime.timedelta(days=2)
@@ -42,8 +43,12 @@ STALE = datetime.timedelta(days=2)
 LONGEST_WORD = 20
 # Days of reviews the widget gets, five weeks.
 SHOWN = 35
-KEEPING = threading.Lock()
-HEADINGS = {kind: heading for kind, _, heading in today.KINDS}
+# Cards looked up for a kind before the first is taken, found in use or not; passages kept
+# from each source; days before a word is picked again.
+TRIES, KEPT, FRESH = 5, 5, 14
+HEADINGS = dict(today.KINDS)
+# Each source's icon and name by its passages' unit, in the order its button goes.
+SOURCES = {"news": ("📰", "News"), "bookmarks": ("🔖", "Hatena"), "hearts": ("📝", "note"), "likes": ("🦋", "Bluesky")}
 QUIET = {"parse_mode": ParseMode.HTML, "link_preview_options": LinkPreviewOptions(is_disabled=True)}
 
 
@@ -54,85 +59,112 @@ def amount(n):
 def credit(c):
     votes = {"likes": f"👍{amount(c.votes)}", "bookmarks": f"{amount(c.votes)} bookmarks", "hearts": f"♥{amount(c.votes)}"}
     link = f'<a href="{html.escape(c.url)}">{html.escape(c.title[:50] or c.source)}</a>'
-    return " · ".join([link, *([c.source] if c.title else []), *([votes[c.unit]] if c.votes else [])])
+    day = datetime.date.fromisoformat(c.date)
+    return " · ".join([link, *([html.escape(c.source)] if c.title else []), *([votes[c.unit]] if c.votes else []),
+                       f"{day.day} {day:%b %Y}"])
 
 
 def passage(word, c, others=frozenset()):
-    return f"{today.marked(word, c.passage, others)}\n{credit(c)}"
+    return f"<blockquote>{today.marked(word, c.passage, others)}</blockquote>\n{credit(c)}"
 
 
-def entry(item, others):
+def current(item):
+    """The passage a word's message shows, None for a word not found in use."""
+    found = [c for c in item["contexts"] if c.unit == item["source"]]
+    return found[item["at"].get(item["source"], 0) % len(found)] if found else None
+
+
+def entry(item, others=frozenset()):
+    """One word's message, the word bold and other studied words underlined, and a button
+    for each other source with passages, giving its best, and for the source shown while it
+    has another."""
     gloss = " · ".join(html.escape(part) for part in (item["reading"], item["meaning"][:60]) if part)
-    head = f"<b>{html.escape(item['word'])}</b>" + (f" <tg-spoiler>{gloss}</tg-spoiler>" if gloss else "")
-    if not item["contexts"]:
-        return f"{head}\n<i>Not found in use yet.</i>"
-    at = item["at"] % len(item["contexts"])
-    return f"{head}\n{passage(item['word'], item['contexts'][at], others)}"
-
-
-def digest(items, others=frozenset(), synced=None):
-    """The day's words as one message, other studied words underlined, and its 🔁 buttons."""
-    blocks, kind = [], None
-    if synced is not None:
-        when = datetime.datetime.fromtimestamp(synced, ZONE)
-        old = datetime.datetime.now(ZONE) - when > STALE
-        blocks.append(f"<i>Anki as of {when:%d %b %H:%M}" + (", sync it on your computer for fresher words" if old else "") + "</i>")
-    for item in items:
-        if item["kind"] != kind:
-            kind = item["kind"]
-            blocks.append(f"<u>{HEADINGS[kind]}</u>")
-        blocks.append(entry(item, others))
+    head = f"<b>{html.escape(item['word'])}</b> · <i>{HEADINGS[item['kind']]} · {html.escape(item['deck'])}</i>"
+    head += f"\n<tg-spoiler>{gloss}</tg-spoiler>" if gloss else ""
+    shown = current(item)
+    if not shown:
+        return f"{head}\n\n<i>Not found in use yet.</i>", None
+    units = [c.unit for c in item["contexts"]]
     buttons = [
-        InlineKeyboardButton(f"🔁 {item['word']}", callback_data=str(i))
-        for i, item in enumerate(items)
-        if len(item["contexts"]) > 1
+        InlineKeyboardButton(f"{'🔁' if unit == item['source'] else icon} {name}", callback_data=unit)
+        for unit, (icon, name) in SOURCES.items()
+        if units.count(unit) > (unit == item["source"])
     ]
-    keyboard = InlineKeyboardMarkup([buttons[i : i + 3] for i in range(0, len(buttons), 3)])
-    return "\n\n".join(blocks), keyboard
+    return f"{head}\n\n{passage(item['word'], shown, others)}", InlineKeyboardMarkup([buttons]) if buttons else None
+
+
+def heading(synced):
+    """The digest's first message: how fresh its words are."""
+    when = datetime.datetime.fromtimestamp(synced, ZONE)
+    old = datetime.datetime.now(ZONE) - when > STALE
+    return f"<b>Today's words</b>\n<i>Anki as of {when:%d %b %H:%M}" + (", sync it on your computer for fresher words" if old else "") + "</i>"
+
+
+def pick(snapshot, kind, decks, others):
+    """A word of a kind from a random one of the `decks`, a random card there, with up to
+    KEPT passages from each source, best first, and the news shown first when it has any.
+    A word picked in the last FRESH days is passed over while there are others."""
+    found = today.candidates(snapshot, kind, decks)
+    recent = today.shown(FRESH)
+    found = [item for item in found if item["word"] not in recent] or found
+    by_deck = {}
+    for item in found:
+        by_deck.setdefault(item["deck"], []).append(item)
+    tried = [item for deck in random.sample(list(by_deck), len(by_deck))
+             for item in random.sample(by_deck[deck], len(by_deck[deck]))]
+    first = None
+    for item in tried[:TRIES]:
+        ranked = today.ranked(item["word"], media.contexts(item["word"]), others)
+        contexts = [c for unit in SOURCES for c in [c for c in ranked if c.unit == unit][:KEPT]]
+        units = [c.unit for c in ranked]
+        item = {**item, "contexts": contexts, "source": "news" if "news" in units else units[0] if units else "", "at": {}}
+        if contexts:
+            return item
+        first = first or item
+    return first
 
 
 def gather(snapshot):
-    """The day's words, each with its passages best first, and the forms of every word
+    """The day: a due word and a new one, from the chosen decks, and the forms of every word
     being studied."""
-    items = today.words(snapshot)
-    words = [item["word"] for item in items]
-    others = today.recent(snapshot) | {today.form(w) for w in words}
-    with ThreadPoolExecutor(4) as pool:
-        found = pool.map(media.contexts, words)
-    for item, contexts in zip(items, found):
-        item["contexts"] = today.ranked(item["word"], contexts, others)[:10]
-        item["at"] = 0
-    return items, others
+    others, decks = today.recent(snapshot), today.load(today.DECKS)
+    words = [item for kind, _ in today.KINDS if (item := pick(snapshot, kind, decks, others))]
+    return {"synced": snapshot["synced"], "words": words, "others": sorted(others | {today.form(item["word"]) for item in words}),
+            "messages": {}}
 
 
-def keep(items):
-    """Save the day's words, each with its best passage, for the widget."""
-    kept = [
-        {**{k: item[k] for k in ("word", "kind", "reading", "meaning")}, **(asdict(item["contexts"][0]) if item["contexts"] else {})}
-        for item in items
-    ]
-    with KEEPING:
-        today.save(kept, today.WORDS)
+def latest():
+    """The path of the last day's file, None before the first."""
+    return max(today.FOUND.glob("*.json"), default=None)
 
 
-def refresh():
-    """Find the latest snapshot's words in use, for the widget."""
-    keep(gather(today.load(today.SNAPSHOT))[0])
+def day(path):
+    """A day's file with its passages as passages."""
+    found = today.load(path)
+    for item in found["words"]:
+        item["contexts"] = [media.Context(**c) for c in item["contexts"]]
+    return found
 
 
 def board(now):
-    """What the widget shows: the streak, reviews per day, and the day's words."""
+    """What the widget shows: the streak, reviews per day, and the day's words each with the
+    passage its message shows."""
     snapshot = today.load(today.SNAPSHOT)
     if not snapshot:
         return {"synced": None, "streak": 0, "reviews_today": 0, "added_today": 0, "days": [0] * SHOWN, "words": []}
     days = today.history(snapshot["stats"], now)
+    path = latest()
+    words = [
+        {**{k: item[k] for k in ("word", "kind", "deck", "reading", "meaning")}, **(asdict(current(item)) if current(item) else {})}
+        for item in (day(path)["words"] if path else [])
+    ]
     return {
         "synced": datetime.datetime.fromtimestamp(snapshot["synced"], ZONE).isoformat(),
         "streak": today.streak(days["reviews"]),
         "reviews_today": days["reviews"][-1],
         "added_today": days["added"][-1],
         "days": days["reviews"][-SHOWN:],
-        "words": today.load(today.WORDS) or [],
+        "words": words,
     }
 
 
@@ -141,14 +173,17 @@ async def send_digest(context):
     if not snapshot:
         await context.bot.send_message(USER, "No cards from Anki yet: set up the add-on (see the README) and sync.")
         return
-    items, others = await asyncio.to_thread(gather, snapshot)
-    await asyncio.to_thread(keep, items)
-    if not items:
-        await context.bot.send_message(USER, "No words in play: nothing missed, learned, due or new.")
+    found = await asyncio.to_thread(gather, snapshot)
+    if not found["words"]:
+        await context.bot.send_message(USER, "No words in play: nothing due or new in the chosen decks, see /decks.")
         return
-    text, keyboard = digest(items, others, snapshot["synced"])
-    message = await context.bot.send_message(USER, text, reply_markup=keyboard, **QUIET)
-    context.bot_data.update(items=items, others=others, synced=snapshot["synced"], message=message.message_id)
+    await context.bot.send_message(USER, heading(snapshot["synced"]), **QUIET)
+    # The words follow without a sound of their own, after the heading's.
+    for i, item in enumerate(found["words"]):
+        text, keyboard = entry(item, set(found["others"]))
+        message = await context.bot.send_message(USER, text, reply_markup=keyboard, disable_notification=True, **QUIET)
+        found["messages"][str(message.message_id)] = i
+    today.save(found, today.FOUND / f"{datetime.datetime.now(ZONE).date()}.json")
 
 
 async def now(update, context):
@@ -157,15 +192,56 @@ async def now(update, context):
 
 
 async def swap(update, context):
-    """Show the next passage for one word of the digest."""
+    """Show another passage for the word of one of the last day's messages: the next of the
+    source shown, or the best of another."""
     query = update.callback_query
-    if query.from_user.id != USER or query.message.message_id != context.bot_data.get("message"):
+    path = latest()
+    found = day(path) if path and query.from_user.id == USER else None
+    at = found["messages"].get(str(query.message.message_id)) if found else None
+    if at is None:
         await query.answer("That list is old.")
         return
-    items = context.bot_data["items"]
-    items[int(query.data)]["at"] += 1
-    text, keyboard = digest(items, context.bot_data["others"], context.bot_data["synced"])
+    item = found["words"][at]
+    if query.data == item["source"]:
+        item["at"][query.data] = item["at"].get(query.data, 0) + 1
+    item["source"] = query.data
+    today.save(found, path)
+    text, keyboard = entry(item, set(found["others"]))
     await query.edit_message_text(text, reply_markup=keyboard, **QUIET)
+    await query.answer()
+
+
+def deck_buttons(names, chosen):
+    """A button for each deck, ticked when words come from it."""
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton(("✅ " if chosen is None or name in chosen else "▫️ ") + name, callback_data=f"deck:{i}")]
+        for i, name in enumerate(names)
+    ])
+
+
+async def decks(update, context):
+    snapshot = today.load(today.SNAPSHOT)
+    if not snapshot:
+        await update.message.reply_text("No cards from Anki yet: set up the add-on (see the README) and sync.")
+        return
+    await update.message.reply_text(
+        "The words come from the ticked decks, of those with words due or new. Tap one to change it.",
+        reply_markup=deck_buttons(today.decks(snapshot), today.load(today.DECKS)),
+    )
+
+
+async def toggle(update, context):
+    """Tick or untick a deck of the /decks message."""
+    query = update.callback_query
+    snapshot = today.load(today.SNAPSHOT)
+    names = today.decks(snapshot) if snapshot and query.from_user.id == USER else []
+    at = int(query.data.removeprefix("deck:"))
+    if at >= len(names):
+        await query.answer("That list is old.")
+        return
+    chosen = set(today.load(today.DECKS) or names) ^ {names[at]}
+    today.save(sorted(chosen), today.DECKS)
+    await query.edit_message_reply_markup(deck_buttons(names, chosen))
     await query.answer()
 
 
@@ -185,8 +261,9 @@ async def look_up(update, context):
 
 async def start(update, context):
     await update.message.reply_text(
-        f"Each morning at {HOUR}:00: the words Anki has in play, each in a real passage. 🔁 swaps a "
-        "passage for the next best. Send any word to see it in use. /today sends the words now.",
+        f"Each morning at {HOUR}:00: a due word and a new one from your decks, each in a real passage. "
+        "The buttons under a word show another passage from each source. /decks picks the decks; "
+        "/today picks two other words now. Send any word to see it in use.",
     )
 
 
@@ -220,7 +297,6 @@ class Receiver(BaseHTTPRequestHandler):
             today.save(today.checked(json.loads(self.rfile.read(size))), today.SNAPSHOT)
         except ValueError as e:
             return self.send_error(400, str(e))
-        threading.Thread(target=refresh, daemon=True).start()
         self.send_response(204)
         self.end_headers()
 
@@ -230,7 +306,9 @@ class Receiver(BaseHTTPRequestHandler):
 
 async def setup(application):
     await application.bot.set_chat_menu_button(menu_button=MenuButtonDefault())
-    await application.bot.set_my_commands([("today", "Send today's words now"), ("start", "What this does")])
+    await application.bot.set_my_commands([
+        ("today", "Pick two other words now"), ("decks", "Choose the decks words come from"), ("start", "What this does"),
+    ])
 
 
 def main():
@@ -243,6 +321,8 @@ def main():
     application = Application.builder().token(TOKEN).post_init(setup).build()
     application.add_handler(CommandHandler("start", start, filters=me))
     application.add_handler(CommandHandler("today", now, filters=me))
+    application.add_handler(CommandHandler("decks", decks, filters=me))
+    application.add_handler(CallbackQueryHandler(toggle, pattern="^deck:"))
     application.add_handler(CallbackQueryHandler(swap))
     application.add_handler(MessageHandler(me & filters.TEXT & ~filters.COMMAND, look_up))
     application.add_handler(MessageHandler(~me, ignore))
