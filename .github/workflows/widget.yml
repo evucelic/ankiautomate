@@ -20,7 +20,7 @@ jobs:
     steps:
       - run: |
           mkdir site
-          curl -fsS --max-time 30 https://ankiautomate.13.62.238.184.sslip.io/widget -o site/widget.json
+          curl -fsS --max-time 30 https://anki.eugen-vucelic.from.hr/widget -o site/widget.json
           python3 -m json.tool site/widget.json > /dev/null
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
