@@ -44,7 +44,7 @@ Each day's words and passages are kept in `data/found`, one file a day.
 
 **The add-on** sends the bot the cards in play after every sync, so the words are as fresh as the
 last sync on your computer. Copy `addon` into Anki's add-on folder (Tools, Add-ons, View Files)
-as `anki_words`, restart Anki, and fill in its config: the url is the proxy's address + `/anki`,
+as `anki_words`, restart Anki, and fill in its config: the url is `https://anki.eugen-vucelic.from.hr/anki`,
 and the key comes from the token, by `python -c "from app.bot import KEY; print(KEY)"` with
 `TELEGRAM_TOKEN` set. Any note type works: the word is found by its field names, as on the page,
 a note with a field named for grammar holds a grammar point, and kanji cards are skipped.
