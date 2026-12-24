@@ -45,7 +45,7 @@ weeks are underlined. `/today` picks two other words at once; send it any word t
 Each day's words and passages are kept in `data/found`, one file a day.
 
 **Anki's sync server** runs beside the bot, for your devices to sync with instead of AnkiWeb. The bot
-looks at it each minute and before each digest, so the words are as fresh as the last sync on any
+looks at it every 15 minutes and before each digest, so the words are as fresh as the last sync on any
 device. It downloads the collection and never uploads. When reviews it had are gone from the server,
 as after an older collection was uploaded over it, it says so and keeps its own copy, in `data/copy`;
 delete that folder to accept the server's.

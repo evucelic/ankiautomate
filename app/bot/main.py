@@ -1,7 +1,7 @@
 """The Telegram bot: each morning, two words Anki has in play, one due and one new, each from
 a random one of the chosen decks and in its own message with real passages from the news and
 popular articles and posts. A word sent to it comes back in its best passages. The cards in play
-come from the Anki sync server, checked each minute, and from the add-on in addon/, which sends
+come from the Anki sync server, checked every 15 minutes, and from the add-on in addon/, which sends
 them after each sync by HTTP on port 8000. There GET /widget serves the phone widget the streak
 and the day's words, to anyone.
 
@@ -39,8 +39,8 @@ HOUR = int(os.environ.get("DIGEST_HOUR") or 8)
 KEY = hmac.new(TOKEN.encode(), b"anki add-on", hashlib.sha256).hexdigest()[:32]
 # Room for the add-on's largest snapshot: three kinds of 200 cards with long fields.
 LIMIT = 10_000_000
-# Seconds between looks at the sync server.
-EVERY = 60
+# Between looks at the sync server; a digest looks for itself.
+EVERY = datetime.timedelta(minutes=15)
 # A snapshot older than this is called out, as words missed or learned since are not in it.
 STALE = datetime.timedelta(days=2)
 # A lookup longer than this is a sentence, not a word.
