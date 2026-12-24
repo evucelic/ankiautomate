@@ -1,3 +1,5 @@
+"""Picks the day's words and passages, and counts the streak."""
+
 import html
 import json
 import math

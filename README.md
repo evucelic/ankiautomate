@@ -42,8 +42,16 @@ best passage, and 🔁 the next one. The word is bold, and other words first stu
 weeks are underlined. `/today` picks two other words at once; send it any word to see it in use.
 Each day's words and passages are kept in `data/found`, one file a day.
 
-**The add-on** sends the bot the cards in play after every sync, so the words are as fresh as the
-last sync on your computer. Copy `addon` into Anki's add-on folder (Tools, Add-ons, View Files)
+**Anki's sync server** runs beside the bot, for your devices to sync with instead of AnkiWeb. The bot
+looks at it each minute and before each digest, so the words are as fresh as the last sync on any
+device. It downloads the collection and never uploads. When reviews it had are gone from the server,
+as after an older collection was uploaded over it, it says so and keeps its own copy, in `data/copy`;
+delete that folder to accept the server's.
+On a device, the custom sync server is `https://sync.eugen-vucelic.from.hr/`, on AnkiDroid 2.16 or
+newer and desktop Anki; the server's Anki, in `requirements-bot.txt`, must not be older than a
+device's. The first sync of a new device asks which side to keep: **Download**.
+
+**The add-on** sends the bot the cards in play after every sync on your computer. Copy `addon` into Anki's add-on folder (Tools, Add-ons, View Files)
 as `anki_words`, restart Anki, and fill in its config: the url is `https://anki.eugen-vucelic.from.hr/anki`,
 and the key comes from the token, by `python -c "from app.bot import KEY; print(KEY)"` with
 `TELEGRAM_TOKEN` set. Any note type works: the word is found by its field names, as on the page,
@@ -57,9 +65,11 @@ each hour to https://evucelic.github.io/ankiautomate/widget.json, for widgets th
 ordinary hostnames.
 
 **The server** runs the image each push to `main` builds, with `compose.yml`, behind an HTTPS proxy
-on the `edge` network that forwards the url to `ankiautomate:8000`. `.env` beside it holds
-`TELEGRAM_TOKEN`; `TELEGRAM_USER`, your user id (without it the bot answers no one and logs the
-id of whoever writes). `DIGEST_HOUR` (8) and `TIMEZONE` (CET) set when the words go out.
+on the `edge` network that forwards the urls to `ankiautomate:8000` and `anki-sync:8080`. `.env`
+beside it holds `TELEGRAM_TOKEN`; `TELEGRAM_USER`, your user id (without it the bot answers no one
+and logs the id of whoever writes); and `SYNC_USER1`, the line `python3 scripts/sync_user.py <name>`
+makes from a password. `DIGEST_HOUR` (8) and `TIMEZONE` (CET) set when the words go out. The tests
+run before each build.
 
 ## Note types
 

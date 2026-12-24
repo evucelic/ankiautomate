@@ -4,6 +4,7 @@ WORKDIR /app
 COPY requirements-bot.txt .
 RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements-bot.txt && useradd --uid 1000 app
 COPY app app
+COPY addon/cards.py addon/
 # fail the build if a module is missing
 RUN python -c "import app.bot"
 # owner of the data folder on the server

@@ -1,29 +1,60 @@
+x-service: &service
+  image: ghcr.io/evucelic/ankiautomate:${IMAGE_TAG:-latest}
+  networks: [edge]
+  pids_limit: 128
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+x-healthcheck: &healthcheck
+  interval: 60s
+  timeout: 10s
+  start_period: 60s
+  start_interval: 2s
+
 services:
   bot:
-    image: ghcr.io/evucelic/ankiautomate:${IMAGE_TAG:-latest}
+    <<: *service
     container_name: ankiautomate
     env_file: .env
     volumes:
       - ./data:/app/data
-    networks: [edge]
+    # hides the sync server's folder from the bot
+    tmpfs: [/app/data/sync]
     mem_limit: 300m
     cpus: 0.5
-    pids_limit: 128
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
     healthcheck:
+      <<: *healthcheck
       test: [CMD, python, -c, "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/widget', timeout=5)"]
-      interval: 60s
-      timeout: 10s
-      start_period: 60s
-      start_interval: 2s
-    restart: unless-stopped
-    logging:
-      driver: json-file
-      options:
-        max-size: 10m
-        max-file: "3"
+
+  # Anki's sync server
+  anki-sync:
+    <<: *service
+    # Caddy and the bot use this name, port 8080
+    container_name: anki-sync
+    command: [python, -m, anki.syncserver]
+    environment:
+      SYNC_USER1: ${SYNC_USER1:?see the README}
+      PASSWORDS_HASHED: 1
+      SYNC_BASE: /sync
+    volumes:
+      - ./data/sync:/sync
+    tmpfs: [/tmp]
+    stop_signal: SIGINT
+    mem_limit: 200m
+    cpus: 1
+    healthcheck:
+      <<: *healthcheck
+      test: [CMD, python, -c, "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/health', timeout=5)"]
+    labels:
+      # its databases are locked while it runs
+      backup.stop: "true"
 
 networks:
   edge:

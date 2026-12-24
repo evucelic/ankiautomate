@@ -3,6 +3,7 @@
 .env
 data
 docs
-addon
+addon/*
+!addon/cards.py
 tests
 scripts
