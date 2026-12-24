@@ -1,7 +1,6 @@
 """The cards the bot can use, as text, and the reviews per day."""
 
 import re
-import time
 
 from anki.utils import ids2str
 
@@ -43,7 +42,7 @@ def snapshot(col):
              "fields": {name: text(value) for name, value in col.get_card(card).note().items() if text(value)}}
             for card in kept
         ]
-    return {"synced": time.time(), "cards": cards, "stats": stats(col)}
+    return {"cards": cards, "stats": stats(col)}
 
 
 def stats(col):

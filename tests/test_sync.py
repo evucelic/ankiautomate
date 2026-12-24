@@ -83,8 +83,7 @@ def review(device):
 
 
 def reviews_today():
-    snapshot = today.checked(today.load(today.SNAPSHOT))
-    return snapshot["stats"]["reviews"][-1]
+    return today.load(today.SNAPSHOT)["stats"]["reviews"][-1]
 
 
 @pytest.fixture

@@ -21,6 +21,7 @@ x-healthcheck: &healthcheck
 services:
   bot:
     <<: *service
+    # Caddy uses this name for the widget, port 8000
     container_name: ankiautomate
     env_file: .env
     volumes:

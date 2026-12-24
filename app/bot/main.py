@@ -1,7 +1,5 @@
 import asyncio
 import datetime
-import hashlib
-import hmac
 import html
 import json
 import logging
@@ -24,8 +22,6 @@ TOKEN = os.environ.get("TELEGRAM_TOKEN", "")
 USER = int(os.environ.get("TELEGRAM_USER") or 0)
 ZONE = ZoneInfo(os.environ.get("TIMEZONE") or "CET")
 HOUR = int(os.environ.get("DIGEST_HOUR") or 8)
-KEY = hmac.new(TOKEN.encode(), b"anki add-on", hashlib.sha256).hexdigest()[:32]
-LIMIT = 10_000_000
 # how often to look at the sync server
 EVERY = datetime.timedelta(minutes=15)
 # say so when the snapshot is older than this
@@ -266,7 +262,7 @@ async def ignore(update, context):
     logging.warning("Ignored a message from user id %s", update.effective_user.id)
 
 
-class Receiver(BaseHTTPRequestHandler):
+class Widget(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path != "/widget":
             return self.send_error(404)
@@ -277,23 +273,8 @@ class Receiver(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def do_POST(self):
-        size = int(self.headers.get("Content-Length") or 0)
-        if self.path != "/anki":
-            return self.send_error(404)
-        if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), f"Bearer {KEY}".encode()):
-            return self.send_error(401)
-        if not 0 < size <= LIMIT:
-            return self.send_error(413)
-        try:
-            today.save(today.checked(json.loads(self.rfile.read(size))), today.SNAPSHOT)
-        except ValueError as e:
-            return self.send_error(400, str(e))
-        self.send_response(204)
-        self.end_headers()
-
     def log_message(self, format, *args):
-        logging.info("receiver: " + format, *args)
+        logging.info("widget: " + format, *args)
 
 
 async def setup(application):
@@ -306,7 +287,7 @@ async def setup(application):
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    server = ThreadingHTTPServer(("0.0.0.0", 8000), Receiver)
+    server = ThreadingHTTPServer(("0.0.0.0", 8000), Widget)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     # without a user it answers no one, but logs the id
     me = filters.User(user_id=USER or [])

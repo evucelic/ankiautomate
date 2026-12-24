@@ -53,18 +53,12 @@ On a device, the custom sync server is `https://sync.eugen-vucelic.from.hr/`, on
 newer and desktop Anki; the server's Anki, in `requirements-bot.txt`, must not be older than a
 device's. The first sync of a new device asks which side to keep: **Download**.
 
-**The add-on** sends the bot the cards in play after every sync on your computer. Copy `addon` into Anki's add-on folder (Tools, Add-ons, View Files)
-as `anki_words`, restart Anki, and fill in its config: the url is `https://anki.eugen-vucelic.from.hr/anki`,
-and the key comes from the token, by `python -c "from app.bot.main import KEY; print(KEY)"` with
-`TELEGRAM_TOKEN` set. Any note type works: the word is found by its field names, as on the page,
-a note with a field named for grammar holds a grammar point, and kanji cards are skipped.
+Any note type works: the word is found by its field names, as on the page, a note with a field named
+for grammar holds a grammar point, and kanji cards are skipped.
 
-**The widget** for a phone's home screen reads `GET /widget` on the same url: the review streak,
-reviews per day for five weeks, and the day's words each with the passage its message shows. The
-add-on sends the daily review and new note counts with the cards. Anyone with the url can read it;
-it holds nothing else. The `widget` workflow copies it
-each hour to https://evucelic.github.io/ankiautomate/widget.json, for widgets that take only
-ordinary hostnames.
+**The widget** for a phone's home screen reads https://anki.eugen-vucelic.from.hr/widget: the review
+streak, reviews per day for five weeks, and the day's words each with the passage its message shows.
+Anyone with the url can read it; it holds nothing else.
 
 **The server** runs the image each push to `main` builds, with `compose.yml`, behind an HTTPS proxy
 on the `edge` network that forwards the urls to `ankiautomate:8000` and `anki-sync:8080`. `.env`

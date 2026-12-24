@@ -6,7 +6,6 @@ RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r requireme
 COPY app/__init__.py app/
 COPY app/core app/core
 COPY app/bot app/bot
-COPY addon/cards.py addon/
 # fail the build if a module is missing
 RUN python -c "import app.bot.main"
 # owner of the data folder on the server

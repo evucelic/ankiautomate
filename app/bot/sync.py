@@ -2,7 +2,6 @@
 
 import hashlib
 import os
-import sys
 import tempfile
 import threading
 import time
@@ -12,10 +11,7 @@ from pathlib import Path
 from anki.collection import Collection
 from anki.sync_pb2 import SyncAuth, SyncStatusResponse
 
-from app.bot import today
-
-sys.path.append("addon")
-import cards  # noqa: E402
+from app.bot import cards, today
 
 COPY = Path("data/copy/collection.anki2")
 # how the server knows a user: SHA-1 of the name and password hash

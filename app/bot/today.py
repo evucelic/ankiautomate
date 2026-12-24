@@ -9,6 +9,7 @@ from pathlib import Path
 
 from sudachipy import SplitMode
 
+from app.bot.cards import DAYS
 from app.core import furigana, notetypes
 
 SNAPSHOT = Path("data/anki.json")
@@ -16,43 +17,14 @@ SNAPSHOT = Path("data/anki.json")
 FOUND = Path("data/found")
 # every deck if there is no file
 DECKS = Path("data/decks.json")
+# the kinds of words in a digest and their headings; "recent" is the last two weeks
 KINDS = (("due", "Due"), ("new", "New"))
-CARDS, FIELD = 200, 200
-DAYS = 365
 SCALE = {"likes": 10, "bookmarks": 10, "hearts": 10}
 WEIGHT = {"likes": 0.8, "bookmarks": 1, "hearts": 0.9}
 NEWS = 1.5
 FULL = 120
 # political posts argue more than they show the word
 POLITICS = re.compile("総理|首相|政権|内閣|政党|与党|野党|議員|自民|立憲|維新|公明|共産党|国民民主|参政党|れいわ|トランプ")
-
-
-def checked(snapshot):
-    if not isinstance(snapshot, dict) or not isinstance(snapshot.get("synced"), (int, float)):
-        raise ValueError("not a snapshot")
-    cards = snapshot.get("cards")
-    if not isinstance(cards, dict) or not set(cards) <= {kind for kind, _ in KINDS} | {"recent"}:
-        raise ValueError("unknown kinds of cards")
-    for found in cards.values():
-        if not isinstance(found, list) or len(found) > CARDS or not all(map(well_formed, found)):
-            raise ValueError("malformed cards")
-    stats = snapshot.get("stats")
-    if not isinstance(stats, dict) or not isinstance(stats.get("cutoff"), int) or not all(
-        counts(stats.get(name)) for name in ("reviews", "added")
-    ):
-        raise ValueError("malformed stats")
-    return snapshot
-
-
-def counts(found):
-    return isinstance(found, list) and len(found) == DAYS and all(isinstance(n, int) and n >= 0 for n in found)
-
-
-def well_formed(card):
-    return (
-        isinstance(card, dict) and isinstance(card.get("deck"), str) and isinstance(card.get("fields"), dict)
-        and all(isinstance(k, str) and isinstance(v, str) and len(v) <= FIELD for k, v in card["fields"].items())
-    )
 
 
 def save(data, path):
