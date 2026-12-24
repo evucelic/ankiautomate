@@ -104,12 +104,13 @@ SNAPSHOT = {"synced": 1, "cards": {"recent": RECENT}, "stats": STATS}
 
 def test_the_widget_gets_the_streak_and_the_last_days_words(widget, found):
     assert get(widget) == (200, {"synced": None, "streak": 0, "reviews_today": 0, "added_today": 0,
-                                 "days": [0] * bot.SHOWN, "words": []})
+                                 "days": [0] * bot.SHOWN, "year": {"reviews": [0] * today.DAYS, "added": 0}, "words": []})
     today.save(SNAPSHOT, today.SNAPSHOT)
     today.save({"words": [word([], source="")]}, found / "2026-12-18.json")
     today.save({"words": [word([context("確認を怠った。", 5)])]}, found / "2026-12-19.json")
     status, board = get(widget)
     assert (status, board["streak"], board["reviews_today"], board["added_today"]) == (200, 2, 9, 3)
     assert board["days"] == REVIEWS[-bot.SHOWN:]
+    assert board["year"] == {"reviews": REVIEWS, "added": 3}
     assert [(w["word"], w["deck"], w["url"]) for w in board["words"]] == [("怠る", "Takoboto", "https://example.com/確認を怠った。")]
     assert get(widget.replace("widget", "other")) == (404, None)

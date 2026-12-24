@@ -2,7 +2,7 @@
 a random one of the chosen decks and in its own message with real passages from the news and
 from blogs. A word sent to it comes back in its best passages. The cards in play
 come from the Anki sync server, checked every 15 minutes. GET /widget on port 8000 serves the phone
-widget the streak and the day's words, to anyone.
+widget and the portfolio site the streak, the past year's reviews and the day's words, to anyone.
 
 Reads TELEGRAM_TOKEN; TELEGRAM_USER, the one user it answers; SYNC_USER1, the sync server's user;
 DIGEST_HOUR (8) and TIMEZONE (CET), when the words go out.
@@ -147,10 +147,11 @@ def day(path):
 
 def board(now):
     """What the widget shows: the streak, reviews per day, and the day's words each with the
-    passage its message shows."""
+    passage its message shows. The portfolio site also shows the past year."""
     snapshot = today.load(today.SNAPSHOT)
     if not snapshot:
-        return {"synced": None, "streak": 0, "reviews_today": 0, "added_today": 0, "days": [0] * SHOWN, "words": []}
+        return {"synced": None, "streak": 0, "reviews_today": 0, "added_today": 0, "days": [0] * SHOWN,
+                "year": {"reviews": [0] * today.DAYS, "added": 0}, "words": []}
     days = today.history(snapshot["stats"], now)
     path = latest()
     words = [
@@ -163,6 +164,7 @@ def board(now):
         "reviews_today": days["reviews"][-1],
         "added_today": days["added"][-1],
         "days": days["reviews"][-SHOWN:],
+        "year": {"reviews": days["reviews"], "added": sum(days["added"])},
         "words": words,
     }
 
