@@ -67,7 +67,7 @@ def main():
     update()
     import uvicorn
 
-    uvicorn.run("app.main:app")
+    uvicorn.run("app.web.main:app")
 
 
 if __name__ == "__main__":

@@ -15,7 +15,8 @@ from pathlib import Path
 
 import httpx
 
-from app import furigana, grammar
+from app.core import furigana
+from app.web import grammar
 
 COMMIT = "e52ba79d6f5daf96d552024c084a1fa8dfc2a363"
 HANABIRA = (

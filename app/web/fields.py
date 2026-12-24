@@ -1,6 +1,6 @@
 """Turn dictionary senses and an example sentence into the note's content fields."""
 
-from app import furigana
+from app.core import furigana
 
 POS = {
     "noun (common) (futsuumeishi)": "noun",

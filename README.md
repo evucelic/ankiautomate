@@ -5,6 +5,8 @@ the card, add it.
 
 ![Making a vocabulary card](docs/demo.gif)
 
+The page is `app/web`, the Telegram bot `app/bot`, and what both use `app/core`.
+
 ## Page
 
 Needs Anki with [AnkiConnect](https://ankiweb.net/shared/info/2055492159) open, and Python 3.10
@@ -53,7 +55,7 @@ device's. The first sync of a new device asks which side to keep: **Download**.
 
 **The add-on** sends the bot the cards in play after every sync on your computer. Copy `addon` into Anki's add-on folder (Tools, Add-ons, View Files)
 as `anki_words`, restart Anki, and fill in its config: the url is `https://anki.eugen-vucelic.from.hr/anki`,
-and the key comes from the token, by `python -c "from app.bot import KEY; print(KEY)"` with
+and the key comes from the token, by `python -c "from app.bot.main import KEY; print(KEY)"` with
 `TELEGRAM_TOKEN` set. Any note type works: the word is found by its field names, as on the page,
 a note with a field named for grammar holds a grammar point, and kanji cards are skipped.
 
@@ -77,7 +79,7 @@ A card goes into the note type of its deck's newest note. **Fields of …**, und
 which content fills each of that note type's fields: guessed from their names, and kept once
 changed. Word audio comes from JapanesePod101, the source Yomitan uses.
 
-An empty deck gets one of the app's own note types, which it keeps in step with `app/cards`.
+An empty deck gets one of the app's own note types, which it keeps in step with `app/web/cards`.
 
 **Japanese vocabulary**: `Vocabulary-Kanji`, `Vocabulary-Furigana`, `Vocabulary-Kana`,
 `Vocabulary-Pos`, `Vocabulary-English`, `Expression`, `Reading`, `Sentence-Kana`,

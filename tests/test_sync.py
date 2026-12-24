@@ -16,7 +16,7 @@ from anki.collection import Collection
 from anki.errors import NetworkError
 from anki.sync_pb2 import SyncAuth, SyncCollectionResponse
 
-from app import bot, sync, today
+from app.bot import main as bot, sync, today
 
 REVIEWS = "SELECT id FROM revlog ORDER BY id"
 

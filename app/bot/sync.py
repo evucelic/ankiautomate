@@ -13,7 +13,7 @@ from pathlib import Path
 from anki.collection import Collection
 from anki.sync_pb2 import SyncAuth, SyncStatusResponse
 
-from app import today
+from app.bot import today
 
 # The add-on is a folder Anki loads by itself, so its module is found by path.
 sys.path.append("addon")

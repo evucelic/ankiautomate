@@ -10,7 +10,7 @@ from pathlib import Path
 
 from sudachipy import SplitMode
 
-from app import anki, furigana, notetypes
+from app.core import furigana, notetypes
 
 SNAPSHOT = Path("data/anki.json")
 # The words picked each day, with their passages and messages, one file a day.
@@ -115,7 +115,7 @@ def point(title):
     return max((re.sub("[^ぁ-ヺ一-鿯々]", "", part) for part in re.split("[〜～]", first)), key=len)
 
 
-def note_fields(card, kind=anki.VOCAB):
+def note_fields(card, kind=notetypes.VOCAB):
     """The card's content by the app's names for the `kind` of note, guessed from its field
     names."""
     guessed = notetypes.guess(kind, list(card["fields"]))
@@ -131,7 +131,7 @@ def entry(card):
     a kanji card's. A note with a field named for grammar holds a grammar point, its word the
     text that finds it and its reading the point as written."""
     if any("grammar" in name.lower() for name in card["fields"]):
-        mapped = note_fields(card, anki.GRAMMAR)
+        mapped = note_fields(card, notetypes.GRAMMAR)
         reading = mapped.get("Grammar", "")
         word, meaning = point(reading), mapped.get("Meaning", "")
     else:

@@ -1,4 +1,5 @@
-"""Any note type: which of the card's content goes in each of its fields.
+"""The app's own note types, and for any note type, which of the card's content goes in each of
+its fields.
 
 The content is named by the app's own note types' fields, so those map onto
 themselves; "Audio" is the word's recording. A map reads {field: content}, "" for none.
@@ -6,10 +7,42 @@ themselves; "Audio" is the word's recording. A map reads {field: content}, "" fo
 
 import re
 
-from app import anki
+# The note types the app creates and keeps in step with the cards in app/web/cards.
+VOCAB = "Japanese vocabulary"
+GRAMMAR = "Japanese grammar"
+
+# Per note type: its fields, the ones a card may leave empty (a card can be made
+# from the reference alone, so example-sentence fields may come in blank), the
+# field the duplicate check matches on, and its card in app/web/cards. Shown is how
+# many examples a review draws; blank shows them all.
+MODELS = {
+    VOCAB: {
+        "fields": (
+            "Vocabulary-Kanji",
+            "Vocabulary-Furigana",
+            "Vocabulary-Kana",
+            "Vocabulary-Pos",
+            "Vocabulary-English",
+            "Expression",
+            "Reading",
+            "Sentence-Kana",
+            "Sentence-English",
+            "Shown",
+        ),
+        "optional": ("Expression", "Reading", "Sentence-Kana", "Sentence-English", "Shown"),
+        "dupe": "Vocabulary-Kanji",
+        "card": "vocab",
+    },
+    GRAMMAR: {
+        "fields": ("Grammar", "Meaning", "Sentence_Japanese", "Sentence_English", "Formation", "Shown"),
+        "optional": ("Sentence_Japanese", "Sentence_English", "Shown"),
+        "dupe": "Grammar",
+        "card": "grammar",
+    },
+}
 
 CONTENT = {
-    anki.VOCAB: {
+    VOCAB: {
         "Vocabulary-Kanji": "Word",
         "Vocabulary-Furigana": "Word with furigana",
         "Vocabulary-Kana": "Reading",
@@ -22,7 +55,7 @@ CONTENT = {
         "Shown": "Examples per review",
         "Audio": "Word audio",
     },
-    anki.GRAMMAR: {
+    GRAMMAR: {
         "Grammar": "Grammar point",
         "Meaning": "Meaning",
         "Sentence_Japanese": "Sentences",
@@ -37,7 +70,7 @@ CONTENT = {
 # then means the sentence's.
 SENTENCE = re.compile("sentence|example|context")
 RULES = {
-    anki.VOCAB: [
+    VOCAB: [
         ("audio|sound", "Audio"),
         ("furigana", "Vocabulary-Furigana"),
         ("pos|partofspeech|wordtype", "Vocabulary-Pos"),
@@ -45,21 +78,21 @@ RULES = {
         ("meaning|gloss|definition|english|back", "Vocabulary-English"),
         ("expression|word|vocab|kanji|japanese|term|query|front", "Vocabulary-Kanji"),
     ],
-    anki.GRAMMAR: [
+    GRAMMAR: [
         ("formation|structure|construction|connect", "Formation"),
         ("meaning|english|explanation|definition|back", "Meaning"),
         ("grammar|point|pattern|expression|front", "Grammar"),
     ],
 }
 SENTENCE_RULES = {
-    anki.VOCAB: [
+    VOCAB: [
         ("audio|sound", ""),
         ("english|meaning|translation", "Sentence-English"),
         ("kana", "Sentence-Kana"),
         ("furigana|reading", "Reading"),
         ("", "Expression"),
     ],
-    anki.GRAMMAR: [
+    GRAMMAR: [
         ("audio|sound", ""),
         ("english|meaning|translation", "Sentence_English"),
         ("", "Sentence_Japanese"),
@@ -71,7 +104,7 @@ FAMILY = 3
 
 
 def guess(kind, fields):
-    own = anki.MODELS[kind]["fields"]
+    own = MODELS[kind]["fields"]
     if sum(field in own for field in fields) >= FAMILY:
         return {field: field if field in own else "" for field in fields}
     found = {}

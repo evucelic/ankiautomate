@@ -29,7 +29,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, LinkPreviewOpti
 from telegram.constants import ParseMode
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, MessageHandler, filters
 
-from app import media, sync, today
+from app.bot import media, sync, today
 
 TOKEN = os.environ.get("TELEGRAM_TOKEN", "")
 USER = int(os.environ.get("TELEGRAM_USER") or 0)

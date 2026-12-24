@@ -6,45 +6,15 @@ from pathlib import Path
 
 import httpx
 
+from app.core import notetypes
+
 URL = "http://127.0.0.1:8765"
 UNREACHABLE = f"AnkiConnect unreachable on {URL}. Start Anki with the AnkiConnect add-on."
 # Shared, since setting up a client takes about half a second.
 CLIENT = httpx.Client(timeout=10)
 
-# The note types the app creates and keeps in step with the cards in app/cards.
-VOCAB = "Japanese vocabulary"
-GRAMMAR = "Japanese grammar"
-CARDS = Path("app/cards")
-
-# Per note type: its fields, the ones a card may leave empty (a card can be made
-# from the reference alone, so example-sentence fields may come in blank), the
-# field the duplicate check matches on, and its card in app/cards. Shown is how
-# many examples a review draws; blank shows them all.
-MODELS = {
-    VOCAB: {
-        "fields": (
-            "Vocabulary-Kanji",
-            "Vocabulary-Furigana",
-            "Vocabulary-Kana",
-            "Vocabulary-Pos",
-            "Vocabulary-English",
-            "Expression",
-            "Reading",
-            "Sentence-Kana",
-            "Sentence-English",
-            "Shown",
-        ),
-        "optional": ("Expression", "Reading", "Sentence-Kana", "Sentence-English", "Shown"),
-        "dupe": "Vocabulary-Kanji",
-        "card": "vocab",
-    },
-    GRAMMAR: {
-        "fields": ("Grammar", "Meaning", "Sentence_Japanese", "Sentence_English", "Formation", "Shown"),
-        "optional": ("Sentence_Japanese", "Sentence_English", "Shown"),
-        "dupe": "Grammar",
-        "card": "grammar",
-    },
-}
+# The cards of the app's own note types.
+CARDS = Path("app/web/cards")
 
 
 def call(action, **params):
@@ -73,10 +43,10 @@ def card(name):
 
 
 def install():
-    """Create the note types, or bring their card and styling in step with app/cards."""
+    """Create the note types, or bring their card and styling in step with app/web/cards."""
     present = call("modelNames")
     css = (CARDS / "card.css").read_text(encoding="utf-8")
-    for model, spec in MODELS.items():
+    for model, spec in notetypes.MODELS.items():
         templates = {"Recognition": card(spec["card"])}
         if model not in present:
             call(
@@ -97,7 +67,7 @@ def missing_fields():
     """Missing note-type fields per model; a model Anki lacks misses them all."""
     present = call("modelNames")
     gaps = {}
-    for model, spec in MODELS.items():
+    for model, spec in notetypes.MODELS.items():
         names = call("modelFieldNames", modelName=model) if model in present else ()
         gaps[model] = [field for field in spec["fields"] if field not in names]
     return gaps
@@ -152,7 +122,7 @@ def missing(model, fields):
     Anki judges a note empty by its first field alone, so a card missing any of
     the others would be added without complaint.
     """
-    spec = MODELS[model]
+    spec = notetypes.MODELS[model]
     return [name for name in spec["fields"] if name not in spec["optional"] and not fields.get(name, "").strip()]
 
 

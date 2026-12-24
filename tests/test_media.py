@@ -1,4 +1,4 @@
-from app import media
+from app.bot import media
 
 PARAGRAPH = (
     "朝から雨だった。駅まで歩くのは面倒だったが、傘を差して出かけた。"

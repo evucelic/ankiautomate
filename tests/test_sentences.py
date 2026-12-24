@@ -2,7 +2,7 @@ import sqlite3
 
 import pytest
 
-from app import sentences
+from app.web import sentences
 
 
 def sentence(length):

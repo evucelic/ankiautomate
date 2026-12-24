@@ -3,7 +3,7 @@
 import sqlite3
 from itertools import islice, zip_longest
 
-from app import furigana
+from app.core import furigana
 
 DB = sqlite3.connect("file:data/jp.db?mode=ro", uri=True, check_same_thread=False)
 DB.row_factory = sqlite3.Row

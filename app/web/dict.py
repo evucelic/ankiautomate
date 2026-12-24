@@ -2,7 +2,7 @@
 
 import sqlite3
 
-from app import romaji
+from app.web import romaji
 
 DB = sqlite3.connect("file:data/jp.db?mode=ro", uri=True, check_same_thread=False)
 DB.row_factory = sqlite3.Row
