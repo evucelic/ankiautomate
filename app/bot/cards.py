@@ -2,7 +2,6 @@
 kind, and how many reviews and new notes each day had."""
 
 import re
-import time
 
 from anki.utils import ids2str
 
@@ -14,7 +13,7 @@ KINDS = {
     "recent": ("introduced:14 -is:suspended", "c.id desc"),
 }
 # At most this many cards of a kind from each deck, and of a kind in all, and this much of a
-# field's text, as app/bot/today.py accepts.
+# field's text.
 PER_DECK, CARDS, FIELD = 20, 200, 200
 # Days of history, by Anki's days, enough for a long streak. A review log entry with no
 # ease is a reschedule, not a review.
@@ -48,7 +47,7 @@ def snapshot(col):
              "fields": {name: text(value) for name, value in col.get_card(card).note().items() if text(value)}}
             for card in kept
         ]
-    return {"synced": time.time(), "cards": cards, "stats": stats(col)}
+    return {"cards": cards, "stats": stats(col)}
 
 
 def stats(col):

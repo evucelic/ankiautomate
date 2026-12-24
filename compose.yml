@@ -21,7 +21,7 @@ x-healthcheck: &healthcheck
 services:
   bot:
     <<: *service
-    # The edge proxy reaches the widget and the add-on's endpoint by this name, on port 8000.
+    # The edge proxy reaches the widget's endpoint by this name, on port 8000.
     container_name: ankiautomate
     env_file: .env
     volumes:

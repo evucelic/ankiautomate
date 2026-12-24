@@ -79,21 +79,13 @@ def test_a_days_file_keeps_the_passage_each_message_shows(found):
 
 
 @pytest.fixture
-def receiver(tmp_path, monkeypatch, found):
-    """The add-on's endpoint on a free port, saving to temporary files."""
+def widget(tmp_path, monkeypatch, found):
+    """The widget's url on a free port, with temporary files."""
     monkeypatch.setattr(today, "SNAPSHOT", tmp_path / "anki.json")
-    server = ThreadingHTTPServer(("127.0.0.1", 0), bot.Receiver)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), bot.Widget)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{server.server_port}"
+    yield f"http://127.0.0.1:{server.server_port}/widget"
     server.shutdown()
-
-
-def post(url, body, key=bot.KEY):
-    request = urllib.request.Request(url, body, {"Authorization": f"Bearer {key}"})
-    try:
-        return urllib.request.urlopen(request).status
-    except urllib.error.HTTPError as e:
-        return e.code
 
 
 def get(url):
@@ -107,34 +99,17 @@ def get(url):
 REVIEWS = [0] * (today.DAYS - 4) + [5, 0, 2, 9]
 STATS = {"cutoff": 2_000_000_000, "reviews": REVIEWS, "added": [0] * (today.DAYS - 1) + [3]}
 RECENT = [{"deck": "Takoboto", "fields": {"Japanese": "怠る"}}]
-SNAPSHOT = json.dumps({"synced": 1, "cards": {"recent": RECENT}, "stats": STATS}).encode()
+SNAPSHOT = {"synced": 1, "cards": {"recent": RECENT}, "stats": STATS}
 
 
-def test_the_add_ons_snapshot_is_saved(receiver):
-    assert post(f"{receiver}/anki", SNAPSHOT) == 204
-    assert today.load(today.SNAPSHOT)["cards"]["recent"] == RECENT
-
-
-def test_the_widget_gets_the_streak_and_the_last_days_words(receiver, found):
-    assert get(f"{receiver}/widget") == (200, {"synced": None, "streak": 0, "reviews_today": 0, "added_today": 0,
-                                               "days": [0] * bot.SHOWN, "words": []})
-    post(f"{receiver}/anki", SNAPSHOT)
+def test_the_widget_gets_the_streak_and_the_last_days_words(widget, found):
+    assert get(widget) == (200, {"synced": None, "streak": 0, "reviews_today": 0, "added_today": 0,
+                                 "days": [0] * bot.SHOWN, "words": []})
+    today.save(SNAPSHOT, today.SNAPSHOT)
     today.save({"words": [word([], source="")]}, found / "2026-12-18.json")
     today.save({"words": [word([context("確認を怠った。", 5)])]}, found / "2026-12-19.json")
-    status, board = get(f"{receiver}/widget")
+    status, board = get(widget)
     assert (status, board["streak"], board["reviews_today"], board["added_today"]) == (200, 2, 9, 3)
     assert board["days"] == REVIEWS[-bot.SHOWN:]
     assert [(w["word"], w["deck"], w["url"]) for w in board["words"]] == [("怠る", "Takoboto", "https://example.com/確認を怠った。")]
-    assert get(f"{receiver}/anki") == (404, None)
-
-
-@pytest.mark.parametrize("path, body, key, status", [
-    ("/anki", SNAPSHOT, "wrong", 401),
-    ("/anki", SNAPSHOT, "", 401),
-    ("/other", SNAPSHOT, bot.KEY, 404),
-    ("/anki", b"not json", bot.KEY, 400),
-    ("/anki", b'{"synced": 1, "cards": {"recent": "x"}}', bot.KEY, 400),
-])
-def test_anything_else_is_turned_away_unsaved(receiver, path, body, key, status):
-    assert post(f"{receiver}{path}", body, key) == status
-    assert today.load(today.SNAPSHOT) is None
+    assert get(widget.replace("widget", "other")) == (404, None)

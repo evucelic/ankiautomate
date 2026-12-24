@@ -1,9 +1,8 @@
 """The Telegram bot: each morning, two words Anki has in play, one due and one new, each from
 a random one of the chosen decks and in its own message with real passages from the news and
 popular articles and posts. A word sent to it comes back in its best passages. The cards in play
-come from the Anki sync server, checked every 15 minutes, and from the add-on in addon/, which sends
-them after each sync by HTTP on port 8000. There GET /widget serves the phone widget the streak
-and the day's words, to anyone.
+come from the Anki sync server, checked every 15 minutes. GET /widget on port 8000 serves the phone
+widget the streak and the day's words, to anyone.
 
 Reads TELEGRAM_TOKEN; TELEGRAM_USER, the one user it answers; SYNC_USER1, the sync server's user;
 DIGEST_HOUR (8) and TIMEZONE (CET), when the words go out.
@@ -11,8 +10,6 @@ DIGEST_HOUR (8) and TIMEZONE (CET), when the words go out.
 
 import asyncio
 import datetime
-import hashlib
-import hmac
 import html
 import json
 import logging
@@ -35,10 +32,6 @@ TOKEN = os.environ.get("TELEGRAM_TOKEN", "")
 USER = int(os.environ.get("TELEGRAM_USER") or 0)
 ZONE = ZoneInfo(os.environ.get("TIMEZONE") or "CET")
 HOUR = int(os.environ.get("DIGEST_HOUR") or 8)
-# The add-on's key, derived from the token so the server needs no setting of its own.
-KEY = hmac.new(TOKEN.encode(), b"anki add-on", hashlib.sha256).hexdigest()[:32]
-# Room for the add-on's largest snapshot: three kinds of 200 cards with long fields.
-LIMIT = 10_000_000
 # Between looks at the sync server; a digest looks for itself.
 EVERY = datetime.timedelta(minutes=15)
 # A snapshot older than this is called out, as words missed or learned since are not in it.
@@ -295,9 +288,8 @@ async def ignore(update, context):
     logging.warning("Ignored a message from user id %s", update.effective_user.id)
 
 
-class Receiver(BaseHTTPRequestHandler):
-    """Takes the add-on's snapshot, POST /anki with the key as a bearer token, and serves
-    the widget's GET /widget."""
+class Widget(BaseHTTPRequestHandler):
+    """Serves GET /widget."""
 
     def do_GET(self):
         if self.path != "/widget":
@@ -309,23 +301,8 @@ class Receiver(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def do_POST(self):
-        size = int(self.headers.get("Content-Length") or 0)
-        if self.path != "/anki":
-            return self.send_error(404)
-        if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), f"Bearer {KEY}".encode()):
-            return self.send_error(401)
-        if not 0 < size <= LIMIT:
-            return self.send_error(413)
-        try:
-            today.save(today.checked(json.loads(self.rfile.read(size))), today.SNAPSHOT)
-        except ValueError as e:
-            return self.send_error(400, str(e))
-        self.send_response(204)
-        self.end_headers()
-
     def log_message(self, format, *args):
-        logging.info("receiver: " + format, *args)
+        logging.info("widget: " + format, *args)
 
 
 async def setup(application):
@@ -338,7 +315,7 @@ async def setup(application):
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    server = ThreadingHTTPServer(("0.0.0.0", 8000), Receiver)
+    server = ThreadingHTTPServer(("0.0.0.0", 8000), Widget)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     # Without a user set, it answers no one and logs who wrote, which is how the id is found.
     me = filters.User(user_id=USER or [])

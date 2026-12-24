@@ -3,7 +3,6 @@ has synced a change, and the cards in play taken from it. The bot never uploads.
 
 import hashlib
 import os
-import sys
 import tempfile
 import threading
 import time
@@ -13,11 +12,7 @@ from pathlib import Path
 from anki.collection import Collection
 from anki.sync_pb2 import SyncAuth, SyncStatusResponse
 
-from app.bot import today
-
-# The add-on is a folder Anki loads by itself, so its module is found by path.
-sys.path.append("addon")
-import cards  # noqa: E402
+from app.bot import cards, today
 
 COPY = Path("data/copy/collection.anki2")
 # The server knows each user by the SHA-1 of their SYNC_USER1, name and password hash.

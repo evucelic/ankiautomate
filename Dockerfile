@@ -6,7 +6,6 @@ RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r requireme
 COPY app/__init__.py app/
 COPY app/core app/core
 COPY app/bot app/bot
-COPY addon/cards.py addon/
 # The build fails on a bot that cannot start for want of a module.
 RUN python -c "import app.bot.main"
 # uid 1000 is the server's ubuntu user, who owns the mounted data folder.

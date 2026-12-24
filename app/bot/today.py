@@ -10,6 +10,7 @@ from pathlib import Path
 
 from sudachipy import SplitMode
 
+from app.bot.cards import DAYS
 from app.core import furigana, notetypes
 
 SNAPSHOT = Path("data/anki.json")
@@ -17,14 +18,9 @@ SNAPSHOT = Path("data/anki.json")
 FOUND = Path("data/found")
 # The decks words are picked from, every deck while there is no file.
 DECKS = Path("data/decks.json")
-# Each kind of word the add-on sends that a digest takes one of, and its heading. "recent",
+# Each kind of word in the snapshot that a digest takes one of, and its heading. "recent",
 # the words first studied in the last two weeks, is marked wherever a passage uses them.
 KINDS = (("due", "Due"), ("new", "New"))
-# The add-on sends at most this many cards of a kind, and a field at most this long, as
-# addon/cards.py sends them.
-CARDS, FIELD = 200, 200
-# Days of reviews and new notes the add-on sends, as addon/cards.py counts them.
-DAYS = 365
 # How many of a unit make one step of popularity, and how much a passage from there is
 # worth: articles (bookmarked or hearted) first, then posts.
 SCALE = {"likes": 10, "bookmarks": 10, "hearts": 10}
@@ -35,37 +31,6 @@ NEWS = 1.5
 FULL = 120
 # Politics ranks low, as the posts about it argue more than they show the word.
 POLITICS = re.compile("総理|首相|政権|内閣|政党|与党|野党|議員|自民|立憲|維新|公明|共産党|国民民主|参政党|れいわ|トランプ")
-
-
-def checked(snapshot):
-    """`snapshot` if it has the shape the add-on sends, else ValueError: {"synced": time,
-    "cards": {kind: [{"deck": name, "fields": {field name: value}}]}, "stats": {"cutoff":
-    time, "reviews": [n], "added": [n]}}."""
-    if not isinstance(snapshot, dict) or not isinstance(snapshot.get("synced"), (int, float)):
-        raise ValueError("not a snapshot")
-    cards = snapshot.get("cards")
-    if not isinstance(cards, dict) or not set(cards) <= {kind for kind, _ in KINDS} | {"recent"}:
-        raise ValueError("unknown kinds of cards")
-    for found in cards.values():
-        if not isinstance(found, list) or len(found) > CARDS or not all(map(well_formed, found)):
-            raise ValueError("malformed cards")
-    stats = snapshot.get("stats")
-    if not isinstance(stats, dict) or not isinstance(stats.get("cutoff"), int) or not all(
-        counts(stats.get(name)) for name in ("reviews", "added")
-    ):
-        raise ValueError("malformed stats")
-    return snapshot
-
-
-def counts(found):
-    return isinstance(found, list) and len(found) == DAYS and all(isinstance(n, int) and n >= 0 for n in found)
-
-
-def well_formed(card):
-    return (
-        isinstance(card, dict) and isinstance(card.get("deck"), str) and isinstance(card.get("fields"), dict)
-        and all(isinstance(k, str) and isinstance(v, str) and len(v) <= FIELD for k, v in card["fields"].items())
-    )
 
 
 def save(data, path):

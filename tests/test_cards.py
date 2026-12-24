@@ -1,15 +1,9 @@
-import importlib.util
-
 from anki.collection import Collection
 
-from app.bot import today
-
-spec = importlib.util.spec_from_file_location("cards", "addon/cards.py")
-cards = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(cards)
+from app.bot import cards
 
 
-def test_the_snapshot_holds_each_kinds_decks_and_note_fields_in_a_shape_the_bot_takes(tmp_path, monkeypatch):
+def test_the_snapshot_holds_each_kinds_decks_and_note_fields(tmp_path, monkeypatch):
     monkeypatch.setattr(cards, "PER_DECK", 2)
     col = Collection(str(tmp_path / "collection.anki2"))
     for word, deck in (("怠る", "Default"), ("補償", "Default"), ("給付", "Default"), ("旧譜", "Default"), ("消費", "N3")):
@@ -21,7 +15,6 @@ def test_the_snapshot_holds_each_kinds_decks_and_note_fields_in_a_shape_the_bot_
     col.sched.answerCard(card, 3)
     snapshot = cards.snapshot(col)
     col.close()
-    assert today.checked(snapshot) is snapshot
     assert snapshot["cards"]["new"] == [
         {"deck": "Default", "fields": {"Front": "補償"}},
         {"deck": "Default", "fields": {"Front": "給付"}},
@@ -30,7 +23,6 @@ def test_the_snapshot_holds_each_kinds_decks_and_note_fields_in_a_shape_the_bot_
     # Answered once, still learning: due again today.
     assert snapshot["cards"]["recent"] == snapshot["cards"]["due"] == [{"deck": "Default", "fields": {"Front": "怠る", "Back": "to neglect"}}]
     assert (snapshot["stats"]["reviews"][-2:], snapshot["stats"]["added"][-2:]) == ([0, 1], [0, 5])
-    assert (cards.CARDS, cards.FIELD, cards.DAYS) == (today.CARDS, today.FIELD, today.DAYS)
 
 
 def test_a_yomitan_glossary_goes_as_its_meanings_alone():

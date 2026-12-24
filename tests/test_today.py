@@ -68,28 +68,6 @@ def test_recent_words_are_matched_by_their_dictionary_form():
 STATS = {"cutoff": 86400, "reviews": [0] * today.DAYS, "added": [0] * today.DAYS}
 
 
-def test_a_snapshot_of_the_add_ons_shape_is_taken():
-    snapshot = {"synced": 1.5, "cards": {"recent": [CORE], "new": []}, "stats": STATS}
-    assert today.checked(snapshot) is snapshot
-
-
-@pytest.mark.parametrize("snapshot", [
-    [],
-    {"cards": {}, "stats": STATS},
-    {"synced": 0, "cards": {"secrets": []}, "stats": STATS},
-    {"synced": 0, "cards": {"due": [{"deck": "Core", "fields": {"Japanese": 1}}]}, "stats": STATS},
-    {"synced": 0, "cards": {"due": [{"deck": "Core", "fields": {"Japanese": "x" * 201}}]}, "stats": STATS},
-    {"synced": 0, "cards": {"due": [{"Japanese": "怠る"}]}, "stats": STATS},
-    {"synced": 0, "cards": {"due": [CORE] * 201}, "stats": STATS},
-    {"synced": 0, "cards": {}},
-    {"synced": 0, "cards": {}, "stats": {**STATS, "reviews": [0] * 5}},
-    {"synced": 0, "cards": {}, "stats": {**STATS, "added": [-1] * today.DAYS}},
-])
-def test_anything_else_is_refused(snapshot):
-    with pytest.raises(ValueError):
-        today.checked(snapshot)
-
-
 def test_the_days_since_the_snapshot_count_as_none():
     stats = {**STATS, "reviews": [0] * (today.DAYS - 1) + [7]}
     assert today.history(stats, 86399)["reviews"][-1] == 7
