@@ -3,14 +3,35 @@ name: deploy
 on:
   push:
     branches: [main]
+  pull_request:
 
 permissions: {}
 
 # one deploy at a time
-concurrency: deploy
+concurrency: ${{ github.workflow }}-${{ github.ref }}
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      # the image's versions first, then the rest for the page and the tests
+      - run: |
+          pip install --require-hashes --only-binary=:all: -r requirements-bot.txt
+          pip install -e .[dev]
+      - run: mkdir -p data && touch data/jp.db
+      - run: python -m pytest
+
   build:
+    if: github.event_name == 'push'
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: read
