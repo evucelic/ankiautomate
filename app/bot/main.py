@@ -26,7 +26,8 @@ ZONE = ZoneInfo(os.environ.get("TIMEZONE") or "CET")
 HOUR = int(os.environ.get("DIGEST_HOUR") or 8)
 KEY = hmac.new(TOKEN.encode(), b"anki add-on", hashlib.sha256).hexdigest()[:32]
 LIMIT = 10_000_000
-EVERY = 60
+# how often to look at the sync server
+EVERY = datetime.timedelta(minutes=15)
 # say so when the snapshot is older than this
 STALE = datetime.timedelta(days=2)
 # longer than this is a sentence
