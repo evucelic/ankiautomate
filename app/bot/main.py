@@ -1,3 +1,11 @@
+"""Telegram bot: two words every morning, one due and one new, each with a passage from the
+news or a blog. It also looks up any word sent to it. GET /widget on port 8000 is for
+the phone widget and the portfolio site.
+
+Environment: TELEGRAM_TOKEN, TELEGRAM_USER (the only user it answers), SYNC_USER1,
+DIGEST_HOUR (8), TIMEZONE (CET).
+"""
+
 import asyncio
 import datetime
 import html
@@ -125,9 +133,11 @@ def day(path):
 
 
 def board(now):
+    """The portfolio site also gets the past year."""
     snapshot = today.load(today.SNAPSHOT)
     if not snapshot:
-        return {"synced": None, "streak": 0, "reviews_today": 0, "added_today": 0, "days": [0] * SHOWN, "words": []}
+        return {"synced": None, "streak": 0, "reviews_today": 0, "added_today": 0, "days": [0] * SHOWN,
+                "year": {"reviews": [0] * today.DAYS, "added": 0}, "words": []}
     days = today.history(snapshot["stats"], now)
     path = latest()
     words = [
@@ -140,6 +150,7 @@ def board(now):
         "reviews_today": days["reviews"][-1],
         "added_today": days["added"][-1],
         "days": days["reviews"][-SHOWN:],
+        "year": {"reviews": days["reviews"], "added": sum(days["added"])},
         "words": words,
     }
 

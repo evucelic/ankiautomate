@@ -64,6 +64,7 @@ for grammar holds a grammar point, and kanji cards are skipped.
 
 **The widget** for a phone's home screen reads https://anki.eugen-vucelic.from.hr/widget: the review
 streak, reviews per day for five weeks, and the day's words each with the passage its message shows.
+[My portfolio](https://eugen-vucelic.from.hr) reads the same address for the past year's reviews.
 Anyone with the url can read it; it holds nothing else.
 
 **The server** runs the image each push to `main` builds, with `compose.yml`, behind an HTTPS proxy
