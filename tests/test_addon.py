@@ -2,7 +2,7 @@ import importlib.util
 
 from anki.collection import Collection
 
-from app import today
+from app.bot import today
 
 spec = importlib.util.spec_from_file_location("cards", "addon/cards.py")
 cards = importlib.util.module_from_spec(spec)

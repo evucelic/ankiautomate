@@ -5,7 +5,7 @@ import sqlite3
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from app import furigana
+from app.core import furigana
 
 JMDICT = Path("data/JMdict_e.xml")
 TATOEBA = Path("data/jpn-eng.tsv")

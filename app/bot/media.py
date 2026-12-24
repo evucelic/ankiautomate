@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 import httpx
 
-from app import furigana
+from app.core import furigana
 
 
 def public(request):

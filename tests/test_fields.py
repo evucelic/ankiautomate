@@ -1,4 +1,4 @@
-from app.fields import build, glosses, short_pos
+from app.web.fields import build, glosses, short_pos
 
 READ = {"seq": 1, "kanji": "読む", "reading": "よむ", "pos": "Godan verb with 'mu' ending", "gloss": "to read"}
 RECITE = dict(READ, pos="Godan verb with 'mu' ending; transitive verb", gloss="to recite; to chant")

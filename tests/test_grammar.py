@@ -6,8 +6,8 @@ sys.path.insert(0, "scripts")
 
 import build_grammar  # noqa: E402
 
-from app import grammar
-from app.grammar import build, name, pattern
+from app.web import grammar
+from app.web.grammar import build, name, pattern
 
 TITLES = [
     ("A が いちばん～ (A ga ichiban～)", "A が いちばん～"),

@@ -1,7 +1,7 @@
 import pytest
 
-from app import media, today
-from app.media import Context
+from app.bot import media, today
+from app.bot.media import Context
 
 TAKOBOTO = {"deck": "Takoboto", "fields": {"Japanese": "怠る", "Reading": "おこたる", "Meaning": "to neglect"}}
 KANJI = {"deck": "Kanji", "fields": {"Kanji": "怠", "Onyomi": "タイ", "English": "neglect"}}

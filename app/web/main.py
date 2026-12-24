@@ -6,9 +6,10 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app import anki, audio, fields, furigana, grammar, notetypes, prefs, sentences
+from app.core import furigana, notetypes
+from app.web import anki, audio, fields, grammar, prefs, sentences
 # as functions, because a module named `dict` would hide the builtin
-from app.dict import lookup, spellings
+from app.web.dict import lookup, spellings
 
 app = FastAPI()
 
@@ -83,10 +84,10 @@ def find_sentences(q: str):
 
 @app.get("/api/duplicates")
 def find_duplicates(deck: str, kind: str, q: str):
-    key = anki.MODELS[kind]["dupe"]
+    key = notetypes.MODELS[kind]["dupe"]
     _, field_map = target(deck, kind)
     names = [key, *(field for field, source in field_map.items() if source == key)]
-    if kind == anki.GRAMMAR:
+    if kind == notetypes.GRAMMAR:
         return grammar.taken(q, anki.names(names))
     return [q] if anki.duplicates(names, q) else []
 
@@ -164,4 +165,4 @@ def remove_reading(word: str):
 
 
 # last, because "/" matches everything
-app.mount("/", StaticFiles(directory="app/static", html=True), name="static")
+app.mount("/", StaticFiles(directory="app/web/static", html=True), name="static")

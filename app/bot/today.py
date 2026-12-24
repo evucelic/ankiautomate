@@ -9,7 +9,7 @@ from pathlib import Path
 
 from sudachipy import SplitMode
 
-from app import anki, furigana, notetypes
+from app.core import furigana, notetypes
 
 SNAPSHOT = Path("data/anki.json")
 # one file a day
@@ -97,7 +97,7 @@ def point(title):
     return max((re.sub("[^ぁ-ヺ一-鿯々]", "", part) for part in re.split("[〜～]", first)), key=len)
 
 
-def note_fields(card, kind=anki.VOCAB):
+def note_fields(card, kind=notetypes.VOCAB):
     """Guessed from the field names."""
     guessed = notetypes.guess(kind, list(card["fields"]))
     out = {}
@@ -112,7 +112,7 @@ def entry(card):
     longest part.
     """
     if any("grammar" in name.lower() for name in card["fields"]):
-        mapped = note_fields(card, anki.GRAMMAR)
+        mapped = note_fields(card, notetypes.GRAMMAR)
         reading = mapped.get("Grammar", "")
         word, meaning = point(reading), mapped.get("Meaning", "")
     else:

@@ -26,6 +26,7 @@ jobs:
       - run: |
           pip install --require-hashes --only-binary=:all: -r requirements-bot.txt
           pip install -e .[dev]
+      # app/web/sentences.py opens the database on import
       - run: mkdir -p data && touch data/jp.db
       - run: python -m pytest
 

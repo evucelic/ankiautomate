@@ -1,7 +1,7 @@
 import pytest
 
-from app.fields import short_pos
-from app.furigana import index_form, index_forms, markup, sentence_kana, sentence_markup
+from app.core.furigana import index_form, index_forms, markup, sentence_kana, sentence_markup
+from app.web.fields import short_pos
 
 WORDS = [
     ("夜", "ヨル", "<b>夜[よる]</b>"),

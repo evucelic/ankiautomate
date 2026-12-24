@@ -1,6 +1,6 @@
 import pytest
 
-from app import romaji
+from app.web import romaji
 
 
 @pytest.mark.parametrize(

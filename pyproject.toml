@@ -17,4 +17,4 @@ dependencies = [
 dev = ["pytest", "anki"]
 
 [tool.setuptools]
-packages = ["app"]
+packages = ["app", "app.core", "app.web", "app.bot"]

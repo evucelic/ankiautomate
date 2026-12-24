@@ -1,6 +1,6 @@
 """Fills the note's fields from the dictionary and the examples."""
 
-from app import furigana
+from app.core import furigana
 
 POS = {
     "noun (common) (futsuumeishi)": "noun",

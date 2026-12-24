@@ -4,7 +4,8 @@ import json
 import re
 from pathlib import Path
 
-from app import furigana, romaji
+from app.core import furigana
+from app.web import romaji
 
 DATA = Path("data/grammar.json")
 

@@ -6,42 +6,14 @@ from pathlib import Path
 
 import httpx
 
+from app.core import notetypes
+
 URL = "http://127.0.0.1:8765"
 UNREACHABLE = f"AnkiConnect unreachable on {URL}. Start Anki with the AnkiConnect add-on."
 # shared, a new client takes half a second
 CLIENT = httpx.Client(timeout=10)
 
-VOCAB = "Japanese vocabulary"
-GRAMMAR = "Japanese grammar"
-CARDS = Path("app/cards")
-
-# fields, the ones that can be empty, the one checked for duplicates, the card in app/web/cards, and how many
-# examples a review shows (blank for all)
-MODELS = {
-    VOCAB: {
-        "fields": (
-            "Vocabulary-Kanji",
-            "Vocabulary-Furigana",
-            "Vocabulary-Kana",
-            "Vocabulary-Pos",
-            "Vocabulary-English",
-            "Expression",
-            "Reading",
-            "Sentence-Kana",
-            "Sentence-English",
-            "Shown",
-        ),
-        "optional": ("Expression", "Reading", "Sentence-Kana", "Sentence-English", "Shown"),
-        "dupe": "Vocabulary-Kanji",
-        "card": "vocab",
-    },
-    GRAMMAR: {
-        "fields": ("Grammar", "Meaning", "Sentence_Japanese", "Sentence_English", "Formation", "Shown"),
-        "optional": ("Sentence_Japanese", "Sentence_English", "Shown"),
-        "dupe": "Grammar",
-        "card": "grammar",
-    },
-}
+CARDS = Path("app/web/cards")
 
 
 def call(action, **params):
@@ -69,9 +41,10 @@ def card(name):
 
 
 def install():
+    """Creates the note types or updates their cards."""
     present = call("modelNames")
     css = (CARDS / "card.css").read_text(encoding="utf-8")
-    for model, spec in MODELS.items():
+    for model, spec in notetypes.MODELS.items():
         templates = {"Recognition": card(spec["card"])}
         if model not in present:
             call(
@@ -91,7 +64,7 @@ def install():
 def missing_fields():
     present = call("modelNames")
     gaps = {}
-    for model, spec in MODELS.items():
+    for model, spec in notetypes.MODELS.items():
         names = call("modelFieldNames", modelName=model) if model in present else ()
         gaps[model] = [field for field in spec["fields"] if field not in names]
     return gaps
@@ -137,7 +110,7 @@ def names(fields):
 
 def missing(model, fields):
     """Anki only checks the first field, so the others are checked here."""
-    spec = MODELS[model]
+    spec = notetypes.MODELS[model]
     return [name for name in spec["fields"] if name not in spec["optional"] and not fields.get(name, "").strip()]
 
 

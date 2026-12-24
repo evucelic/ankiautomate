@@ -6,8 +6,8 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from app import bot, media, today
-from app.media import Context
+from app.bot import main as bot, media, today
+from app.bot.media import Context
 
 
 def context(passage, votes, unit="likes"):

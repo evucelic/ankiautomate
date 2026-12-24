@@ -12,7 +12,7 @@ from pathlib import Path
 from anki.collection import Collection
 from anki.sync_pb2 import SyncAuth, SyncStatusResponse
 
-from app import today
+from app.bot import today
 
 sys.path.append("addon")
 import cards  # noqa: E402
