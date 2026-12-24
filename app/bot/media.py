@@ -1,5 +1,4 @@
-"""Real Japanese passages holding a word, scraped from the news and from popular articles
-and posts."""
+"""Real Japanese passages holding a word, scraped from the news and from blogs."""
 
 import html
 import ipaddress
@@ -7,6 +6,8 @@ import json
 import logging
 import re
 import socket
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
 from urllib.parse import quote
@@ -46,15 +47,34 @@ SENTENCE = re.compile(r"[^。！？!?]+[。！？!?」』）)]*")
 # A quote mark or stray closing bracket a passage starts with, and a site name a headline ends with.
 LEAD = re.compile(r"^[>＞』」】）)\s]+")
 SITE = re.compile(r"\s*(?:[|｜]|：| - )\s*[^|｜：]{1,24}$")
-TAG = re.compile(r"<[^>]+>")
-PARAGRAPH = re.compile(r"<p[^>]*>(.*?)</p>", re.S)
+TAG = re.compile(r"<[^<>]+>")
+# What of a page is no prose, up to the page's end when left open, and the tags its blocks of
+# text lie between.
+ASIDE = re.compile(
+    r"<(head|script|style|nav|footer|h[1-6]|button|li)\b.*?(?:</\1\s*>|\Z)|<!--.*?(?:-->|\Z)", re.S | re.I
+)
+BLOCK = re.compile(
+    r"</?(?:p|div|td|dd|dt|section|article|aside|header|main|figure|figcaption|blockquote|body)\b[^<>]*>"
+    r"|(?:<br\s*/?>\s*){2,}", re.I
+)
+# The end of a whole sentence, which a headline or a menu lacks: 。 or 。」 or 。（林）
+ENDED = re.compile(r"(?:[。！？!?…♪]|\.\.\.)(?:[」』）)]|（[^（）]*）)*$")
+CHARSET = re.compile(rb"<meta[^<>]*charset=[\"']?([\w-]+)", re.I)
 # A passage is prose, not a menu or a list of names, when this share of it is hiragana.
 HIRAGANA = re.compile("[ぁ-ゖ]")
 PROSE = 0.2
 # A digest of eight passages this long stays inside a Telegram message.
 SHORTEST, LONGEST = 60, 260
+# Short paragraphs in a row are read as one until it is this long.
+FULL = 120
 # More of a page than this is not read.
 PAGE = 3_000_000
+# Sites left out of the news: those that turn away the bot, or any reader in the EU, those with
+# no article to read, and note, which is a blog.
+NOT_NEWS = ("yahoo.co.jp", "livedoor.com", "oricon.co.jp", "youtube.com", "x.com", "tver.jp", "note.com")
+# The blogs searched through Google: two platforms, then Hobonichi, Daily Portal Z, Omocoro and
+# Saka-navi, which write their own.
+BLOGS = ("ameblo.jp", "hatenablog.com", "hateblo.jp", "1101.com", "dailyportalz.jp", "omocoro.jp", "saka-navi.com")
 
 
 @dataclass
@@ -63,15 +83,17 @@ class Context:
     source: str
     title: str
     url: str
-    votes: int
+    # Hearts or bookmarks, None where readers are not counted.
+    votes: int | None
+    # "news" or "blogs".
     unit: str
     # When it was posted, as YYYY-MM-DD.
     date: str
 
 
 def text(markup):
-    """Markup as one line of plain text."""
-    return " ".join(html.unescape(TAG.sub("", re.sub(r"<br\s*/?>", " ", markup))).split())
+    """Markup as one line of plain text, lines broken by <br> joined as Japanese is, without a space."""
+    return " ".join(html.unescape(TAG.sub("", re.sub(r"<br\s*/?>\s*", "", markup))).split())
 
 
 def uses(word, sentence):
@@ -105,8 +127,21 @@ def passages(word, paragraphs):
             yield passage
 
 
+def paragraphs(page):
+    """A page's prose: its blocks of whole sentences, short ones in a row joined."""
+    found = [""]
+    for block in map(text, BLOCK.split(ASIDE.sub("<p>", page))):
+        if block and not ENDED.search(block):
+            found.append("")
+        elif len(found[-1]) < FULL:
+            found[-1] += block
+        else:
+            found.append(block)
+    return found
+
+
 def article(url):
-    """A page's paragraphs, none when it is not an HTML page."""
+    """The prose of the page at `url`, none when it is not an HTML page."""
     with CLIENT.stream("GET", url) as response:
         response.raise_for_status()
         if "html" not in response.headers.get("content-type", ""):
@@ -116,21 +151,9 @@ def article(url):
             body += chunk
             if len(body) > PAGE:
                 break
-    page = body.decode(response.encoding or "utf-8", errors="replace")
-    return [text(p) for p in PARAGRAPH.findall(page)]
-
-
-def bluesky(word):
-    """The most liked Japanese Bluesky posts using `word`."""
-    found = CLIENT.get(
-        "https://api.bsky.app/xrpc/app.bsky.feed.searchPosts",
-        params={"q": word, "lang": "ja", "sort": "top", "limit": 50},
-    ).raise_for_status().json()
-    for post in found["posts"]:
-        handle, key = post["author"]["handle"], post["uri"].rsplit("/", 1)[1]
-        url = f"https://bsky.app/profile/{handle}/post/{key}"
-        for p in passages(word, [post["record"]["text"]]):
-            yield Context(p, "Bluesky", "", url, post["likeCount"], "likes", post["record"]["createdAt"][:10])
+    declared = CHARSET.search(body)
+    encoding = response.charset_encoding or (declared.group(1).decode() if declared else "utf-8")
+    return paragraphs(body.decode(encoding, errors="replace"))
 
 
 def note(word, posts=3):
@@ -141,8 +164,8 @@ def note(word, posts=3):
     for item in sorted(found, key=lambda n: -n["like_count"])[:posts]:
         body = CLIENT.get(f"https://note.com/api/v3/notes/{item['key']}").raise_for_status().json()["data"]["body"]
         url = f"https://note.com/{item['user']['urlname']}/n/{item['key']}"
-        for p in passages(word, [text(p) for p in PARAGRAPH.findall(body or "")]):
-            yield Context(p, "note", item["name"], url, item["like_count"], "hearts", item["publish_at"][:10])
+        for p in passages(word, paragraphs(body or "")):
+            yield Context(p, "note", item["name"], url, item["like_count"], "blogs", item["publish_at"][:10])
 
 
 def hatena(word, pages=5):
@@ -160,12 +183,12 @@ def hatena(word, pages=5):
         # Some carry the site twice, as "… | Lab（Lab） - Lab".
         title = SITE.sub("", SITE.sub("", title))
         try:
-            paragraphs = article(url)
+            found = list(passages(word, article(url)))
         # LookupError: a page in an encoding Python lacks.
         except (httpx.HTTPError, LookupError):
-            paragraphs = []
-        for p in passages(word, paragraphs or [lead]):
-            yield Context(p, "Hatena", title, url, int(count), "bookmarks", date[:10])
+            found = []
+        for p in found or passages(word, [lead]):
+            yield Context(p, "Hatena", title, url, int(count), "blogs", date[:10])
 
 
 def unwrapped(link):
@@ -183,36 +206,61 @@ def unwrapped(link):
     return json.loads(json.loads(found.split("\n\n")[1])[0][2])[1]
 
 
-def news(word, articles=10):
-    """The latest news articles using `word`, found by Google News, read from their own sites."""
+def google(word, unit, where="", tries=20, enough=5):
+    """Passages from what Google News finds for `word`, read from the articles' own sites, each
+    outlet's first before any's second, until `enough` articles gave one or `tries` were read.
+    `where` narrows the search."""
     feed = CLIENT.get(
-        "https://news.google.com/rss/search", params={"q": word, "hl": "ja", "gl": "JP", "ceid": "JP:ja"}
+        "https://news.google.com/rss/search", params={"q": f"{word} {where}", "hl": "ja", "gl": "JP", "ceid": "JP:ja"}
     ).raise_for_status().text
-    for item in re.findall(r"<item>(.*?)</item>", feed, re.S)[:articles]:
+    articles, turns = {}, Counter()
+    for item in re.findall(r"<item>(.*?)</item>", feed, re.S):
         title, link, posted, outlet = (
             html.unescape(re.search(f"<{tag}[^>]*>(.*?)</{tag}>", item, re.S).group(1))
             for tag in ("title", "link", "pubDate", "source")
         )
+        title = SITE.sub("", SITE.sub("", title))
+        # Portals carry other outlets' articles under the same title.
+        if title not in articles:
+            turns[outlet] += 1
+            articles[title] = (turns[outlet], link, posted, outlet)
+    for title, (_, link, posted, outlet) in sorted(articles.items(), key=lambda a: a[1][0])[:tries]:
         try:
             url = unwrapped(link)
-            paragraphs = article(url)
-        # A site that turns readers away, as Yahoo does in the EU, Google holding back a link when
-        # asked too fast, or a page in an encoding Python lacks.
+            found = list(passages(word, article(url)))
+        # A site that turns readers away, Google holding back a link when asked too fast, or a
+        # page in an encoding Python lacks.
         except (httpx.HTTPError, LookupError, AttributeError, ValueError):
             continue
         date = parsedate_to_datetime(posted).date().isoformat()
-        for p in passages(word, paragraphs):
-            yield Context(p, outlet, SITE.sub("", SITE.sub("", title)), url, 0, "news", date)
+        for p in found:
+            yield Context(p, outlet, title, url, None, unit, date)
+        enough -= bool(found)
+        if not enough:
+            return
 
 
-SOURCES = (news, hatena, note, bluesky)
+def news(word):
+    return google(word, "news", " ".join(f"-site:{site}" for site in NOT_NEWS))
+
+
+def blogs(word):
+    return google(word, "blogs", f"({' OR '.join(f'site:{site}' for site in BLOGS)})")
+
+
+SOURCES = (news, blogs, hatena, note)
+
+
+def searched(source, word):
+    """What one source finds, up to where it fails."""
+    found = []
+    try:
+        found.extend(source(word))
+    except (httpx.HTTPError, AttributeError, KeyError, ValueError) as e:
+        logging.warning("%s failed for %s: %r", source.__name__, word, e)
+    return found
 
 
 def contexts(word):
-    found = []
-    for source in SOURCES:
-        try:
-            found.extend(source(word))
-        except (httpx.HTTPError, AttributeError, KeyError, ValueError) as e:
-            logging.warning("%s failed for %s: %r", source.__name__, word, e)
-    return found
+    with ThreadPoolExecutor() as pool:
+        return [c for found in pool.map(lambda source: searched(source, word), SOURCES) for c in found]

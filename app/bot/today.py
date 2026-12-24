@@ -10,6 +10,7 @@ from pathlib import Path
 
 from sudachipy import SplitMode
 
+from app.bot import media
 from app.bot.cards import DAYS
 from app.core import furigana, notetypes
 
@@ -21,14 +22,9 @@ DECKS = Path("data/decks.json")
 # Each kind of word in the snapshot that a digest takes one of, and its heading. "recent",
 # the words first studied in the last two weeks, is marked wherever a passage uses them.
 KINDS = (("due", "Due"), ("new", "New"))
-# How many of a unit make one step of popularity, and how much a passage from there is
-# worth: articles (bookmarked or hearted) first, then posts.
-SCALE = {"likes": 10, "bookmarks": 10, "hearts": 10}
-WEIGHT = {"likes": 0.8, "bookmarks": 1, "hearts": 0.9}
-# A news article, which has no count of readers, is worth an article of 300 bookmarks.
-NEWS = 1.5
-# A passage this long reads as a piece of writing; a shorter one counts for less.
-FULL = 120
+# The worth of a passage whose readers are not counted, that of one with 1,000 votes: a blog
+# comes before most of what is bookmarked, which is often about technology.
+UNCOUNTED = 2
 # Politics ranks low, as the posts about it argue more than they show the word.
 POLITICS = re.compile("総理|首相|政権|内閣|政党|与党|野党|議員|自民|立憲|維新|公明|共産党|国民民主|参政党|れいわ|トランプ")
 
@@ -142,10 +138,10 @@ def ranked(word, contexts, others=frozenset()):
     """`contexts` best first, one per page: news or popular, substantial, apolitical, holding
     more of the `others`, the forms of other words being studied."""
     def score(c):
-        whole = len(c.passage) >= FULL and not c.passage.endswith(("...", "…"))
+        whole = len(c.passage) >= media.FULL and not c.passage.endswith(("...", "…"))
         fit = (1 if whole else 0.6) * (0.5 if POLITICS.search(c.passage) else 1)
         extra = 0.5 * len((others - {form(word)}) & furigana.index_forms(c.passage))
-        worth = NEWS if c.unit == "news" else math.log10(1 + c.votes / SCALE[c.unit]) * WEIGHT[c.unit]
+        worth = UNCOUNTED if c.votes is None else math.log10(1 + c.votes / 10)
         return worth * fit + extra
     best = {}
     for c in sorted(contexts, key=score, reverse=True):

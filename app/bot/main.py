@@ -1,6 +1,6 @@
 """The Telegram bot: each morning, two words Anki has in play, one due and one new, each from
 a random one of the chosen decks and in its own message with real passages from the news and
-popular articles and posts. A word sent to it comes back in its best passages. The cards in play
+from blogs. A word sent to it comes back in its best passages. The cards in play
 come from the Anki sync server, checked every 15 minutes. GET /widget on port 8000 serves the phone
 widget the streak and the day's words, to anyone.
 
@@ -42,10 +42,10 @@ LONGEST_WORD = 20
 SHOWN = 35
 # Cards looked up for a kind before the first is taken, found in use or not; passages kept
 # from each source; days before a word is picked again.
-TRIES, KEPT, FRESH = 5, 5, 14
+TRIES, KEPT, FRESH = 5, 10, 14
 HEADINGS = dict(today.KINDS)
 # Each source's icon and name by its passages' unit, in the order its button goes.
-SOURCES = {"news": ("📰", "News"), "bookmarks": ("🔖", "Hatena"), "hearts": ("📝", "note"), "likes": ("🦋", "Bluesky")}
+SOURCES = {"news": ("📰", "News"), "blogs": ("📝", "Blogs")}
 QUIET = {"parse_mode": ParseMode.HTML, "link_preview_options": LinkPreviewOptions(is_disabled=True)}
 
 
@@ -54,10 +54,9 @@ def amount(n):
 
 
 def credit(c):
-    votes = {"likes": f"👍{amount(c.votes)}", "bookmarks": f"{amount(c.votes)} bookmarks", "hearts": f"♥{amount(c.votes)}"}
     link = f'<a href="{html.escape(c.url)}">{html.escape(c.title[:50] or c.source)}</a>'
     day = datetime.date.fromisoformat(c.date)
-    return " · ".join([link, *([html.escape(c.source)] if c.title else []), *([votes[c.unit]] if c.votes else []),
+    return " · ".join([link, *([html.escape(c.source)] if c.title else []), *([f"♥{amount(c.votes)}"] if c.votes else []),
                        f"{day.day} {day:%b %Y}"])
 
 
@@ -97,6 +96,11 @@ def heading(synced):
     return f"<b>Today's words</b>\n<i>Anki as of {when:%d %b %H:%M}" + (", sync your devices for fresher words" if old else "") + "</i>"
 
 
+def best(contexts, most):
+    """Up to `most` passages from each source, of `contexts` in order."""
+    return [c for unit in SOURCES for c in [c for c in contexts if c.unit == unit][:most]]
+
+
 def pick(snapshot, kind, decks, others):
     """A word of a kind from a random one of the `decks`, a random card there, with up to
     KEPT passages from each source, best first, and the news shown first when it has any.
@@ -111,10 +115,8 @@ def pick(snapshot, kind, decks, others):
              for item in random.sample(by_deck[deck], len(by_deck[deck]))]
     first = None
     for item in tried[:TRIES]:
-        ranked = today.ranked(item["word"], media.contexts(item["word"]), others)
-        contexts = [c for unit in SOURCES for c in [c for c in ranked if c.unit == unit][:KEPT]]
-        units = [c.unit for c in ranked]
-        item = {**item, "contexts": contexts, "source": "news" if "news" in units else units[0] if units else "", "at": {}}
+        contexts = best(today.ranked(item["word"], media.contexts(item["word"]), others), KEPT)
+        item = {**item, "contexts": contexts, "source": contexts[0].unit if contexts else "", "at": {}}
         if contexts:
             return item
         first = first or item
@@ -273,7 +275,7 @@ async def look_up(update, context):
     if not contexts:
         await update.message.reply_text(f"{word}: not found in use.")
         return
-    await update.message.reply_text("\n\n".join(passage(word, c, others) for c in contexts[:3]), **QUIET)
+    await update.message.reply_text("\n\n".join(passage(word, c, others) for c in best(contexts, 2)), **QUIET)
 
 
 async def start(update, context):
