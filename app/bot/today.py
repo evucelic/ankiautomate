@@ -9,6 +9,7 @@ from pathlib import Path
 
 from sudachipy import SplitMode
 
+from app.bot import media
 from app.bot.cards import DAYS
 from app.core import furigana, notetypes
 
@@ -19,10 +20,8 @@ FOUND = Path("data/found")
 DECKS = Path("data/decks.json")
 # the kinds of words in a digest and their headings; "recent" is the last two weeks
 KINDS = (("due", "Due"), ("new", "New"))
-SCALE = {"likes": 10, "bookmarks": 10, "hearts": 10}
-WEIGHT = {"likes": 0.8, "bookmarks": 1, "hearts": 0.9}
-NEWS = 1.5
-FULL = 120
+# a blog without votes counts like 1,000, above most bookmarks, which are often about tech
+UNCOUNTED = 2
 # political posts argue more than they show the word
 POLITICS = re.compile("総理|首相|政権|内閣|政党|与党|野党|議員|自民|立憲|維新|公明|共産党|国民民主|参政党|れいわ|トランプ")
 
@@ -128,10 +127,10 @@ def ranked(word, contexts, others=frozenset()):
     politics.
     """
     def score(c):
-        whole = len(c.passage) >= FULL and not c.passage.endswith(("...", "…"))
+        whole = len(c.passage) >= media.FULL and not c.passage.endswith(("...", "…"))
         fit = (1 if whole else 0.6) * (0.5 if POLITICS.search(c.passage) else 1)
         extra = 0.5 * len((others - {form(word)}) & furigana.index_forms(c.passage))
-        worth = NEWS if c.unit == "news" else math.log10(1 + c.votes / SCALE[c.unit]) * WEIGHT[c.unit]
+        worth = UNCOUNTED if c.votes is None else math.log10(1 + c.votes / 10)
         return worth * fit + extra
     best = {}
     for c in sorted(contexts, key=score, reverse=True):

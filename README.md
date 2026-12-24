@@ -38,11 +38,17 @@ Each morning it sends two words: one due, of the cards first studied in the last
 new, of the next in a deck's queue, each from a random one of the decks ticked in `/decks`, and
 not one sent in the last two weeks. A grammar card counts as well, found by its pattern's longest
 literal part. Each word comes in its own message with a real passage, dated and linked to read in
-full: a paragraph from the latest news that Google News finds, from the most bookmarked articles
-on Hatena Bookmark, from note, or from Bluesky. The news goes first; a button per source shows its
-best passage, and 🔁 the next one. The word is bold, and other words first studied in the last two
+full, from the news or from a blog. The news goes first; the other button shows the best passage
+of the other, and 🔁 the next one. The word is bold, and other words first studied in the last two
 weeks are underlined. `/today` picks two other words at once; send it any word to see it in use.
 Each day's words and passages are kept in `data/found`, one file a day.
+
+| Button | Where its passages come from |
+|---|---|
+| 📰 News | what Google News finds, from about five different outlets |
+| 📝 Blogs | the most bookmarked pages on [Hatena Bookmark](https://b.hatena.ne.jp), the most liked posts on [note](https://note.com), and the blogs in `BLOGS` in `app/bot/media.py`: [Ameba](https://ameblo.jp), [Hatena Blog](https://hatena.blog), [Hobonichi](https://www.1101.com), [Daily Portal Z](https://dailyportalz.jp), [Omocoro](https://omocoro.jp) and [Saka-navi](https://saka-navi.com) |
+
+To add a blog, add its domain to `BLOGS`; it needs to be one Google News finds with `site:`.
 
 **Anki's sync server** runs beside the bot, for your devices to sync with instead of AnkiWeb. The bot
 looks at it every 15 minutes and before each digest, so the words are as fresh as the last sync on any

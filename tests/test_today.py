@@ -9,8 +9,8 @@ CORE = {"deck": "Core", "fields": {"Vocabulary-Kanji": "補償", "Vocabulary-Kan
 GRAMMAR = {"deck": "grammar", "fields": {"Grammar": "たとえ〜ても", "Meaning": "even if", "Formation": "たとえ + Vて + も"}}
 
 
-def context(passage, votes, unit="likes"):
-    return Context(passage, "Bluesky", "", f"https://example.com/{passage}", votes, unit, "2026-12-03")
+def context(passage, votes, unit="blogs"):
+    return Context(passage, "note", "", f"https://example.com/{passage}", votes, unit, "2026-12-03")
 
 
 def test_a_field_loses_markup_and_keeps_its_words_apart():
@@ -86,17 +86,11 @@ def test_the_streak_runs_through_today_or_yesterday_before_todays_first_review(r
     assert today.streak(reviews) == run
 
 
-def test_likes_on_a_post_beat_bookmarks_of_a_thinner_page():
-    liked = context("頑なに断られたなら諦めてよ。", 1000)
-    bookmarked = context("会議中のことを頑なに認めない部下", 50, "bookmarks")
-    assert today.ranked("頑なに", [bookmarked, liked]) == [liked, bookmarked]
-
-
-def test_news_ranks_with_well_bookmarked_articles():
-    news = context("担当者が確認を怠ったとして、市は処分を決めた。", 0, "news")
-    thin = context("点検を怠った方のミスだ。", 50, "bookmarks")
-    popular = context("宿題を怠った話。", 3000, "bookmarks")
-    assert today.ranked("怠る", [thin, news, popular]) == [popular, news, thin]
+def test_a_passage_without_a_count_of_readers_ranks_below_only_the_most_popular():
+    uncounted = context("担当者が確認を怠ったとして、市は処分を決めた。", None)
+    liked = context("点検を怠った方のミスだ。", 500)
+    popular = context("宿題を怠った話。", 3000)
+    assert today.ranked("怠る", [liked, uncounted, popular]) == [popular, uncounted, liked]
 
 
 def test_a_passage_holding_other_studied_words_ranks_higher():
@@ -113,7 +107,7 @@ def test_a_substantial_passage_beats_a_short_one_as_popular():
 
 def test_a_page_gives_one_passage_its_best():
     best = context("確認を怠った。", 9)
-    other = media.Context("点検を怠った。", "Bluesky", "", best.url, 5, "likes", "2026-12-03")
+    other = media.Context("点検を怠った。", "note", "", best.url, 5, "blogs", "2026-12-03")
     assert today.ranked("怠る", [other, best]) == [best]
 
 

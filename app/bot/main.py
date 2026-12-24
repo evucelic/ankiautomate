@@ -31,10 +31,10 @@ LONGEST_WORD = 20
 # five weeks
 SHOWN = 35
 # cards tried before giving up, passages kept per source, days before a word repeats
-TRIES, KEPT, FRESH = 5, 5, 14
+TRIES, KEPT, FRESH = 5, 10, 14
 HEADINGS = dict(today.KINDS)
 # icon and name of each source, in button order
-SOURCES = {"news": ("📰", "News"), "bookmarks": ("🔖", "Hatena"), "hearts": ("📝", "note"), "likes": ("🦋", "Bluesky")}
+SOURCES = {"news": ("📰", "News"), "blogs": ("📝", "Blogs")}
 QUIET = {"parse_mode": ParseMode.HTML, "link_preview_options": LinkPreviewOptions(is_disabled=True)}
 
 
@@ -43,10 +43,9 @@ def amount(n):
 
 
 def credit(c):
-    votes = {"likes": f"👍{amount(c.votes)}", "bookmarks": f"{amount(c.votes)} bookmarks", "hearts": f"♥{amount(c.votes)}"}
     link = f'<a href="{html.escape(c.url)}">{html.escape(c.title[:50] or c.source)}</a>'
     day = datetime.date.fromisoformat(c.date)
-    return " · ".join([link, *([html.escape(c.source)] if c.title else []), *([votes[c.unit]] if c.votes else []),
+    return " · ".join([link, *([html.escape(c.source)] if c.title else []), *([f"♥{amount(c.votes)}"] if c.votes else []),
                        f"{day.day} {day:%b %Y}"])
 
 
@@ -83,6 +82,10 @@ def heading(synced):
     return f"<b>Today's words</b>\n<i>Anki as of {when:%d %b %H:%M}" + (", sync your devices for fresher words" if old else "") + "</i>"
 
 
+def best(contexts, most):
+    return [c for unit in SOURCES for c in [c for c in contexts if c.unit == unit][:most]]
+
+
 def pick(snapshot, kind, decks, others):
     """Skips words picked in the last FRESH days while there are others."""
     found = today.candidates(snapshot, kind, decks)
@@ -95,10 +98,8 @@ def pick(snapshot, kind, decks, others):
              for item in random.sample(by_deck[deck], len(by_deck[deck]))]
     first = None
     for item in tried[:TRIES]:
-        ranked = today.ranked(item["word"], media.contexts(item["word"]), others)
-        contexts = [c for unit in SOURCES for c in [c for c in ranked if c.unit == unit][:KEPT]]
-        units = [c.unit for c in ranked]
-        item = {**item, "contexts": contexts, "source": "news" if "news" in units else units[0] if units else "", "at": {}}
+        contexts = best(today.ranked(item["word"], media.contexts(item["word"]), others), KEPT)
+        item = {**item, "contexts": contexts, "source": contexts[0].unit if contexts else "", "at": {}}
         if contexts:
             return item
         first = first or item
@@ -247,7 +248,7 @@ async def look_up(update, context):
     if not contexts:
         await update.message.reply_text(f"{word}: not found in use.")
         return
-    await update.message.reply_text("\n\n".join(passage(word, c, others) for c in contexts[:3]), **QUIET)
+    await update.message.reply_text("\n\n".join(passage(word, c, others) for c in best(contexts, 2)), **QUIET)
 
 
 async def start(update, context):
