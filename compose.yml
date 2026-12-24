@@ -1,31 +1,62 @@
+x-service: &service
+  image: ghcr.io/evucelic/ankiautomate:${IMAGE_TAG:-latest}
+  networks: [edge]
+  pids_limit: 128
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+x-healthcheck: &healthcheck
+  interval: 60s
+  timeout: 10s
+  start_period: 60s
+  start_interval: 2s
+
 services:
   bot:
-    image: ghcr.io/evucelic/ankiautomate:${IMAGE_TAG:-latest}
-    # The edge proxy reaches the add-on's endpoint by this name, on port 8000.
+    <<: *service
+    # The edge proxy reaches the widget and the add-on's endpoint by this name, on port 8000.
     container_name: ankiautomate
     env_file: .env
-    # The add-on's latest snapshot.
     volumes:
       - ./data:/app/data
-    networks: [edge]
+    # Hides the sync server's folder from the bot.
+    tmpfs: [/app/data/sync]
     mem_limit: 300m
     cpus: 0.5
-    pids_limit: 128
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
     healthcheck:
+      <<: *healthcheck
       test: [CMD, python, -c, "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/widget', timeout=5)"]
-      interval: 60s
-      timeout: 10s
-      start_period: 60s
-      start_interval: 2s
-    restart: unless-stopped
-    logging:
-      driver: json-file
-      options:
-        max-size: 10m
-        max-file: "3"
+
+  # Anki's own sync server, for every device and the bot.
+  anki-sync:
+    <<: *service
+    # The edge proxy and the bot reach it by this name, on port 8080.
+    container_name: anki-sync
+    command: [python, -m, anki.syncserver]
+    environment:
+      SYNC_USER1: ${SYNC_USER1:?see the README}
+      PASSWORDS_HASHED: 1
+      SYNC_BASE: /sync
+    volumes:
+      - ./data/sync:/sync
+    tmpfs: [/tmp]
+    # The signal it shuts down on.
+    stop_signal: SIGINT
+    mem_limit: 200m
+    cpus: 1
+    healthcheck:
+      <<: *healthcheck
+      test: [CMD, python, -c, "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/health', timeout=5)"]
+    labels:
+      # It keeps its databases locked while it runs.
+      backup.stop: "true"
 
 networks:
   edge:

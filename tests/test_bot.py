@@ -44,7 +44,7 @@ def test_a_word_not_found_in_use_has_no_button():
 
 
 def test_the_digest_says_how_old_its_words_are():
-    assert bot.heading(0) == "<b>Today's words</b>\n<i>Anki as of 01 Jan 01:00, sync it on your computer for fresher words</i>"
+    assert bot.heading(0) == "<b>Today's words</b>\n<i>Anki as of 01 Jan 01:00, sync your devices for fresher words</i>"
 
 
 CARDS = [{"deck": deck, "fields": {"Japanese": w}} for w, deck in (("怠る", "Takoboto"), ("補償", "Takoboto"), ("給付", "N3"))]

@@ -1,11 +1,12 @@
 """The Telegram bot: each morning, two words Anki has in play, one due and one new, each from
 a random one of the chosen decks and in its own message with real passages from the news and
-popular articles and posts. A word sent to it comes back in its best passages. The Anki
-add-on in addon/ sends it the cards in play after each sync, by HTTP on port 8000, where
-GET /widget serves the phone widget the streak and the day's words, to anyone.
+popular articles and posts. A word sent to it comes back in its best passages. The cards in play
+come from the Anki sync server, checked each minute, and from the add-on in addon/, which sends
+them after each sync by HTTP on port 8000. There GET /widget serves the phone widget the streak
+and the day's words, to anyone.
 
-Reads TELEGRAM_TOKEN; TELEGRAM_USER, the one user it answers; DIGEST_HOUR (8) and TIMEZONE
-(CET), when the words go out.
+Reads TELEGRAM_TOKEN; TELEGRAM_USER, the one user it answers; SYNC_USER1, the sync server's user;
+DIGEST_HOUR (8) and TIMEZONE (CET), when the words go out.
 """
 
 import asyncio
@@ -23,11 +24,12 @@ from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from zoneinfo import ZoneInfo
 
+from anki.errors import NetworkError
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, LinkPreviewOptions, MenuButtonDefault
 from telegram.constants import ParseMode
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, MessageHandler, filters
 
-from app import media, today
+from app import media, sync, today
 
 TOKEN = os.environ.get("TELEGRAM_TOKEN", "")
 USER = int(os.environ.get("TELEGRAM_USER") or 0)
@@ -37,6 +39,8 @@ HOUR = int(os.environ.get("DIGEST_HOUR") or 8)
 KEY = hmac.new(TOKEN.encode(), b"anki add-on", hashlib.sha256).hexdigest()[:32]
 # Room for the add-on's largest snapshot: three kinds of 200 cards with long fields.
 LIMIT = 10_000_000
+# Seconds between looks at the sync server.
+EVERY = 60
 # A snapshot older than this is called out, as words missed or learned since are not in it.
 STALE = datetime.timedelta(days=2)
 # A lookup longer than this is a sentence, not a word.
@@ -97,7 +101,7 @@ def heading(synced):
     """The digest's first message: how fresh its words are."""
     when = datetime.datetime.fromtimestamp(synced, ZONE)
     old = datetime.datetime.now(ZONE) - when > STALE
-    return f"<b>Today's words</b>\n<i>Anki as of {when:%d %b %H:%M}" + (", sync it on your computer for fresher words" if old else "") + "</i>"
+    return f"<b>Today's words</b>\n<i>Anki as of {when:%d %b %H:%M}" + (", sync your devices for fresher words" if old else "") + "</i>"
 
 
 def pick(snapshot, kind, decks, others):
@@ -168,10 +172,30 @@ def board(now):
     }
 
 
+async def refresh(context):
+    """Take in what the devices synced. Anything unexpected is reported once, and the server then
+    left alone until the next digest."""
+    try:
+        await asyncio.to_thread(sync.update)
+        context.bot_data["stopped"] = False
+    except NetworkError:
+        logging.warning("The sync server does not answer")
+    except Exception as e:
+        logging.exception("Sync stopped")
+        context.bot_data["stopped"] = True
+        await context.bot.send_message(USER, f"⚠️ Anki sync stopped: {e}\nThe words stay as they were. /today tries again.")
+
+
+async def watch(context):
+    if not context.bot_data.get("stopped"):
+        await refresh(context)
+
+
 async def send_digest(context):
+    await refresh(context)
     snapshot = today.load(today.SNAPSHOT)
     if not snapshot:
-        await context.bot.send_message(USER, "No cards from Anki yet: set up the add-on (see the README) and sync.")
+        await context.bot.send_message(USER, "No cards from Anki yet: sync a device first.")
         return
     found = await asyncio.to_thread(gather, snapshot)
     if not found["words"]:
@@ -222,7 +246,7 @@ def deck_buttons(names, chosen):
 async def decks(update, context):
     snapshot = today.load(today.SNAPSHOT)
     if not snapshot:
-        await update.message.reply_text("No cards from Anki yet: set up the add-on (see the README) and sync.")
+        await update.message.reply_text("No cards from Anki yet: sync a device first.")
         return
     await update.message.reply_text(
         "The words come from the ticked decks, of those with words due or new. Tap one to change it.",
@@ -326,6 +350,7 @@ def main():
     application.add_handler(CallbackQueryHandler(swap))
     application.add_handler(MessageHandler(me & filters.TEXT & ~filters.COMMAND, look_up))
     application.add_handler(MessageHandler(~me, ignore))
+    application.job_queue.run_repeating(watch, EVERY, first=0)
     application.job_queue.run_daily(send_digest, datetime.time(HOUR, tzinfo=ZONE))
     application.run_polling()
 

@@ -1,4 +1,4 @@
-"""The words Anki has in play, from the add-on's latest snapshot, the best real passages
+"""The words Anki has in play, from the latest snapshot, the best real passages
 for each, the words picked each day, and the review streak."""
 
 import html

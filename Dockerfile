@@ -4,6 +4,7 @@ WORKDIR /app
 COPY requirements-bot.txt .
 RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements-bot.txt && useradd --uid 1000 app
 COPY app app
+COPY addon/cards.py addon/
 # The build fails on a bot that cannot start for want of a module.
 RUN python -c "import app.bot"
 # uid 1000 is the server's ubuntu user, who owns the mounted data folder.
