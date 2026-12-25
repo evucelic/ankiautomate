@@ -41,7 +41,7 @@ services:
     container_name: anki-sync
     command: [python, -m, anki.syncserver]
     environment:
-      SYNC_USER1: ${SYNC_USER1:?see the README}
+      SYNC_USER1: ${SYNC_USER1:?make it with scripts/sync_user.py}
       PASSWORDS_HASHED: 1
       SYNC_BASE: /sync
     volumes:
