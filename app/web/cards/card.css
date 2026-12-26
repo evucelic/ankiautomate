@@ -3,12 +3,14 @@
   --ink: #1a1a1a;
   --rule: #d4d4d4;
   margin: 0;
-  padding: 2rem 1.25rem;
+  padding: 2.75rem 1.25rem 2rem;
   background: var(--ground);
   color: var(--ink);
-  font: 1rem/1.6 "Segoe UI", Roboto, "Helvetica Neue", "Hiragino Sans", "Yu Gothic UI", Meiryo, "Noto Sans CJK JP", sans-serif;
+  font: 1.125rem/1.6 "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans JP", "Hiragino Sans", Meiryo, sans-serif;
   text-align: center;
 }
+
+:lang(ja) { font-family: "Noto Sans JP", "Hiragino Sans", Meiryo, sans-serif; }
 
 /* two classes, to override AnkiDroid's body.night_mode */
 .card.nightMode, .card.night_mode {
@@ -19,14 +21,14 @@
   color: var(--ink);
 }
 
-.sheet { max-width: 34rem; margin: 0 auto; }
+.sheet { max-width: 40rem; margin: 0 auto; }
 
-.word { font-size: 2.5rem; line-height: 1.5; }
-.pos { font-size: 0.8rem; }
+.word { font-size: 3.25rem; line-height: 1.5; }
+.pos { font-size: 0.95rem; }
 
 #answer { margin: 1.25rem 0; border: 0; border-top: 1px solid var(--rule); }
 
-.meaning { font-size: 1.1rem; }
+.meaning { font-size: 1.3rem; }
 
 .prose { text-align: left; }
 
@@ -39,13 +41,16 @@
 /* examples */
 .example + .example { padding-top: 0; border-top: 0; }
 
-.formation { font-size: 0.95rem; }
-.sentence { font-size: 1.35rem; line-height: 2.1; word-break: auto-phrase; }
-.translation { font-size: 0.95rem; }
+.formation { font-size: 1.1rem; }
+.sentence { font-size: 1.65rem; line-height: 2; word-break: auto-phrase; }
+.translation { font-size: 1.1rem; }
+.sentence, .translation { text-wrap: balance; }
 
 /* the furigana markup is bold, the card isn't */
 .word b, .sentence b { font-weight: inherit; }
 
+/* Furigana centred above its kanji. The rt has no width and its text overflows, because Chromium 112 in Anki desktop
+   ignores its position. furigana.js separates readings that would touch. */
 ruby { display: inline-grid; justify-items: center; line-height: 1; }
 rb, rt { grid-area: 1 / 1; }
 rt {
@@ -58,8 +63,7 @@ rt {
   font-size: 0.5em;
   line-height: 1;
   white-space: nowrap;
-  font-feature-settings: "palt";
 }
 
-.links { margin-top: 2rem; font-size: 0.75rem; }
+.links { margin-top: 2rem; font-size: 0.85rem; }
 .links a { margin: 0 0.5rem; color: inherit; }

@@ -33,9 +33,10 @@ def decks():
 
 
 def card(name):
-    script = f"<script>{(CARDS / 'random.js').read_text(encoding='utf-8')}</script>"
+    """Front and back, each with its scripts."""
+    scripts = "".join(f"<script>{(CARDS / file).read_text(encoding='utf-8')}</script>" for file in ("random.js", "furigana.js"))
     return {
-        side.title(): (CARDS / f"{name}-{side}.html").read_text(encoding="utf-8") + script
+        side.title(): (CARDS / f"{name}-{side}.html").read_text(encoding="utf-8") + scripts
         for side in ("front", "back")
     }
 
