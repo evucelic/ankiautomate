@@ -4,7 +4,9 @@ Small app for making Japanese Anki cards. Type a word or a grammar point, pick t
 
 ![Making a card](docs/demo.gif)
 
-There's also a Telegram bot that sends me two words from my decks every morning, each with a passage from the news or a blog.
+There's also a Telegram bot that sends me two words from my decks every morning, each with a passage from the news or a blog. The reading and meaning stay hidden until I tap them, and the buttons switch to another passage.
+
+<img src="docs/bot.gif" alt="The bot's words for the day" width="460">
 
 ## Running it
 
