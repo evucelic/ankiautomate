@@ -14,15 +14,27 @@ IDEOGRAPHS = "一-鿿々"
 KANJI = re.compile(f"[{IDEOGRAPHS}]+")
 # 申し込み to 申, し, 込, み
 RUNS = re.compile(f"[{IDEOGRAPHS}]+|[^{IDEOGRAPHS}]+")
+# the tokenizer reads numbers digit by digit, 10万 as イチレイマン
+NUMBER = re.compile(r"\d{2,}")
+DIGITS = "レイ イチ ニ サン ヨン ゴ ロク ナナ ハチ キュウ".split()
+
 
 def tokens(text, overrides=None):
+    """(surface, reading, dictionary form) per word. `overrides` are the readings the user
+    corrected.
+    """
     overrides = overrides or {}
     out = []
     with LOCK:
         morphemes = TOKENIZER.tokenize(text, SplitMode.C)
     for m in morphemes:
         surface, base = m.surface(), m.dictionary_form()
-        kana = overrides.get(surface) or overrides.get(base) or m.reading_form()
+        kana = m.reading_form()
+        if number := NUMBER.match(surface):
+            spoken = "".join(DIGITS[int(digit)] for digit in number[0])
+            if kana.startswith(spoken):
+                kana = number[0] + kana.removeprefix(spoken)
+        kana = overrides.get(surface) or overrides.get(base) or kana
         out.append((surface, kana, base))
     return out
 
@@ -74,7 +86,7 @@ def markup(surface, kana):
         elif i + 2 == len(runs):
             end = len(reading) - len(following)
         else:
-            end = reading.find(following, at)
+            end = reading.find(following, at + 1)
         if end <= at:
             return f"<b>{surface}[{reading}]</b>"
         out.append(f"<b>{run}[{reading[at:end]}]</b>")

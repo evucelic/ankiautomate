@@ -26,6 +26,8 @@ WORDS = [
     ("食べる", "タ", "<b>食べる[た]</b>"),
     ("８万", "ハチマン", "<b>８万[はちまん]</b>"),
     ("2時間", "ニジカン", "<b>2時間[にじかん]</b>"),
+    ("聞き取り", "キキトリ", "<b>聞[き]</b>き<b>取[と]</b>り"),
+    ("言い争い", "イイアラソイ", "<b>言[い]</b>い<b>争[あらそ]</b>い"),
 ]
 
 
@@ -57,6 +59,12 @@ COMPOUNDS = [
 @pytest.mark.parametrize("sentence,expected", COMPOUNDS)
 def test_sentence_markup_keeps_compounds_whole(sentence, expected):
     assert sentence_markup(sentence) == expected
+
+
+@pytest.mark.parametrize("number", ["10", "200", "６０"])
+def test_a_long_number_stays_in_digits(number):
+    assert sentence_markup(f"{number}万円") == f"{number}<b>万[まん]</b><b>円[えん]</b>"
+    assert sentence_kana(f"{number}万円") == f"{number}まんえん"
 
 
 def test_known_words_stay_bare():
