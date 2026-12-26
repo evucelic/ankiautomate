@@ -46,13 +46,15 @@
 /* the furigana markup is bold, the card isn't */
 .word b, .sentence b { font-weight: inherit; }
 
-ruby { display: inline-block; position: relative; line-height: 1; }
+ruby { display: inline-grid; justify-items: center; line-height: 1; }
+rb, rt { grid-area: 1 / 1; }
 rt {
-  position: absolute;
-  bottom: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  margin-bottom: 0.3em;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  width: 0;
+  height: 0;
+  margin-top: -0.3em;
   font-size: 0.5em;
   line-height: 1;
   white-space: nowrap;
