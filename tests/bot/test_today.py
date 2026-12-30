@@ -68,10 +68,11 @@ def test_a_word_marked_hard_comes_first_more_often_and_never_always():
     assert 0.75 < first / 4000 < 0.85
 
 
-def test_a_small_deck_is_as_likely_to_be_first_as_a_big_one():
+def test_a_deck_comes_first_as_often_as_its_share_of_the_words():
     items = [{"word": str(i), "deck": "Big", "answers": [0, 5, 0, 0]} for i in range(9)] + [{"word": "怠る", "deck": "Small", "answers": [0, 0, 0, 0]}]
     first = sum(today.shuffled(items)[0]["deck"] == "Small" for _ in range(4000))
-    assert 0.45 < first / 4000 < 0.55
+    # one word in ten
+    assert 0.07 < first / 4000 < 0.13
 
 
 def test_recent_words_are_matched_by_their_dictionary_form():

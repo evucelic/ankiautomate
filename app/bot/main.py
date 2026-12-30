@@ -115,12 +115,11 @@ def best(contexts, most):
 
 
 def odds(item, pool, found):
-    """Of each step of the draw, for /why."""
+    """Of each step of the draw, for /methodology."""
     shares = {"hard": ("Hard words", str(HARD)), "due": ("Recent words", str(1 - HARD))}
     share = [shares[pool]] if len(found) > 1 and all(found.values()) else []
-    decks = {other["deck"] for other in found[pool]}
-    weights = sum(today.weight(other) for other in found[pool] if other["deck"] == item["deck"])
-    return [*share, ("deck", f"1/{len(decks)}"), ("word", f"{today.weight(item)}/{weights}")]
+    deck = [other for other in found[pool] if other["deck"] == item["deck"]]
+    return [*share, ("deck", f"{len(deck)}/{len(found[pool])}"), ("word", f"{today.weight(item)}/{sum(map(today.weight, deck))}")]
 
 
 def pick(snapshot, kind, decks, others):
@@ -264,12 +263,12 @@ METHOD = f"""<b>How words are drawn</b>
 Due: {HARD} pressed Hard in the last 90 days, {1 - HARD} started in the last 30
 New: next in Anki's queue
 Up to {cards.PER_DECK} per deck, none from the last {FRESH} days
-1. Random deck, equal odds
-2. Random word, odds 1 + Hard presses
+1. Random deck, odds = its words in the draw
+2. Random word, odds = 1 + Hard presses
 3. No article: next word, up to {TRIES} tries"""
 
 
-async def why(update, context):
+async def methodology(update, context):
     path = latest()
     reasons = [reason(item) for item in today.load(path)["words"] if "odds" in item] if path else []
     await update.message.reply_text("\n\n".join([*reasons, METHOD]), **QUIET)
@@ -362,7 +361,7 @@ async def start(update, context):
         f"Each morning at {HOUR}:00: a due word and a new one from your decks, each in a real passage. "
         "The buttons under a word show another passage from each source, and Read keeps the passage. "
         "/history shows what you read each month, and /history with a word the passages you read for it. "
-        "/why says how the last words were picked. /decks picks the decks; "
+        "/methodology says how the last words were drawn. /decks picks the decks; "
         "/today picks two other words now. Send any word to see it in use.",
     )
 
@@ -389,7 +388,7 @@ class Widget(BaseHTTPRequestHandler):
 async def setup(application):
     await application.bot.set_chat_menu_button(menu_button=MenuButtonDefault())
     await application.bot.set_my_commands([
-        ("today", "Pick two other words now"), ("why", "How the last words were picked"),
+        ("today", "Pick two other words now"), ("methodology", "How the last words were drawn"),
         ("history", "What you read, by month"), ("decks", "Choose the decks words come from"), ("start", "What this does"),
     ])
 
@@ -405,7 +404,7 @@ def main():
     application.add_handler(CommandHandler("start", start, filters=me))
     application.add_handler(CommandHandler("today", now, filters=me))
     application.add_handler(CommandHandler("decks", decks, filters=me))
-    application.add_handler(CommandHandler("why", why, filters=me))
+    application.add_handler(CommandHandler("methodology", methodology, filters=me))
     application.add_handler(CommandHandler("history", history, filters=me))
     application.add_handler(CallbackQueryHandler(toggle, pattern="^deck:"))
     application.add_handler(CallbackQueryHandler(turn, pattern="^month:"))

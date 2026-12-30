@@ -90,19 +90,19 @@ def test_a_due_word_comes_from_the_hard_ones_or_the_others(found, monkeypatch, s
     assert bot.pick(snapshot, "due", None, set())["word"] == ({"補完", "給付"} - {word}).pop()
 
 
-def test_why_gives_the_answers_the_odds_and_the_words_without_an_article(found, monkeypatch):
+def test_the_methodology_gives_the_answers_the_odds_and_the_words_without_an_article(found, monkeypatch):
     monkeypatch.setattr(bot.random, "random", lambda: 0)
     monkeypatch.setattr(today, "shuffled", lambda items: items)
     monkeypatch.setattr(media, "contexts", lambda w: [context("補完した。", 3)] if w == "補完" else [])
     marked = [{"deck": deck, "answers": answers, "fields": {"Japanese": w}}
               for w, deck, answers in (("象徴", "N3", [0, 1, 0, 0]), ("補完", "N3", [0, 2, 40, 0]), ("贔屓", "Core", [0, 8, 0, 0]))]
     item = bot.pick({"cards": {"hard": marked, "due": CARDS}}, "due", None, set())
-    # 2/3 of 1/2 of 3/5
+    # two of the three words are in N3, and Hard gives 補完 three of its five chances
     assert bot.reason(item).splitlines()[1:] == [
-        "Hard 2 · Good 40", "Hard words 2/3 × deck 1/2 × word 3/5 = 20.0%", "Skipped, no article: 象徴"]
+        "Hard 2 · Good 40", "Hard words 2/3 × deck 2/3 × word 3/5 = 26.7%", "Skipped, no article: 象徴"]
     # the only pool with words is certain
     item = bot.pick({"cards": {"hard": marked}}, "due", None, set())
-    assert bot.reason(item).splitlines()[2] == "deck 1/2 × word 3/5 = 30.0%"
+    assert bot.reason(item).splitlines()[2] == "deck 2/3 × word 3/5 = 40.0%"
 
 
 def tap(data, user=bot.USER):

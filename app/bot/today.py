@@ -117,18 +117,17 @@ def weight(item):
     return 1 + item["answers"][1]
 
 
+def weighted(items, weight):
+    """A random order, likelier to start with a heavy item: Efraimidis and Spirakis, 2006."""
+    return sorted(items, key=lambda item: random.random() ** (1 / weight(item)), reverse=True)
+
+
 def shuffled(items):
-    """One deck after another, each deck as likely to be first. Within a deck, a word comes
-    early the more often Hard was pressed on it.
-    """
+    """One deck after another, by how many words each has here, and the words of each by weight."""
     by_deck = {}
     for item in items:
         by_deck.setdefault(item["deck"], []).append(item)
-    return [
-        item for deck in random.sample(list(by_deck), len(by_deck))
-        # weighted order without repeats: Efraimidis and Spirakis, 2006
-        for item in sorted(by_deck[deck], key=lambda item: random.random() ** (1 / weight(item)), reverse=True)
-    ]
+    return [item for deck in weighted(by_deck, lambda deck: len(by_deck[deck])) for item in weighted(by_deck[deck], weight)]
 
 
 def shown(days):
