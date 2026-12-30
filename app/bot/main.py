@@ -44,6 +44,8 @@ MOST = 8
 SHOWN = 35
 # cards tried before giving up, passages kept per source, days before a word repeats
 TRIES, KEPT, FRESH = 5, 10, 14
+# words marked Hard that the widget takes turns with
+AGAIN = 12
 # how many of the due words are ones Hard was pressed on lately
 HARD = Fraction(2, 3)
 HEADINGS = dict(today.KINDS)
@@ -165,7 +167,7 @@ def board(now):
     snapshot = today.load(today.SNAPSHOT)
     if not snapshot:
         return {"synced": None, "streak": 0, "reviews_today": 0, "added_today": 0, "days": [0] * SHOWN,
-                "year": {"reviews": [0] * today.DAYS, "added": 0}, "words": []}
+                "year": {"reviews": [0] * today.DAYS, "added": 0}, "words": [], "again": []}
     days = today.history(snapshot["stats"], now)
     path = latest()
     return {
@@ -176,6 +178,8 @@ def board(now):
         "days": days["reviews"][-SHOWN:],
         "year": {"reviews": days["reviews"], "added": sum(days["added"])},
         "words": [summary(item) for item in (day(path)["words"] if path else [])],
+        "again": [{k: item[k] for k in ("word", "reading", "meaning")}
+                  for item in today.candidates(snapshot, "hard", today.load(today.DECKS))[:AGAIN]],
     }
 
 

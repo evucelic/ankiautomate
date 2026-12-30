@@ -161,6 +161,7 @@ def test_a_days_file_keeps_the_passage_each_message_shows(found):
 @pytest.fixture
 def widget(tmp_path, monkeypatch, found):
     monkeypatch.setattr(today, "SNAPSHOT", tmp_path / "anki.json")
+    monkeypatch.setattr(today, "DECKS", tmp_path / "decks.json")
     server = ThreadingHTTPServer(("127.0.0.1", 0), bot.Widget)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{server.server_port}/widget"
@@ -178,12 +179,13 @@ def get(url):
 REVIEWS = [0] * (today.DAYS - 4) + [5, 0, 2, 9]
 STATS = {"cutoff": 2_000_000_000, "reviews": REVIEWS, "added": [0] * (today.DAYS - 1) + [3]}
 RECENT = [{"deck": "Takoboto", "fields": {"Japanese": "怠る"}}]
-SNAPSHOT = {"synced": 1, "cards": {"recent": RECENT}, "stats": STATS}
+HARD = [{"deck": "N3", "answers": [0, 4, 0, 0], "fields": {"Japanese": "補完", "Reading": "ほかん", "Meaning": "completion"}}]
+SNAPSHOT = {"synced": 1, "cards": {"recent": RECENT, "hard": HARD}, "stats": STATS}
 
 
 def test_the_widget_gets_the_streak_and_the_last_days_words(widget, found):
     assert get(widget) == (200, {"synced": None, "streak": 0, "reviews_today": 0, "added_today": 0,
-                                 "days": [0] * bot.SHOWN, "year": {"reviews": [0] * today.DAYS, "added": 0}, "words": []})
+                                 "days": [0] * bot.SHOWN, "year": {"reviews": [0] * today.DAYS, "added": 0}, "words": [], "again": []})
     today.save(SNAPSHOT, today.SNAPSHOT)
     today.save({"words": [word([], source="")]}, found / "2026-12-18.json")
     today.save({"words": [word([context("確認を怠った。", 5)])]}, found / "2026-12-19.json")
@@ -192,4 +194,5 @@ def test_the_widget_gets_the_streak_and_the_last_days_words(widget, found):
     assert board["days"] == REVIEWS[-bot.SHOWN:]
     assert board["year"] == {"reviews": REVIEWS, "added": 3}
     assert [(w["word"], w["deck"], w["url"]) for w in board["words"]] == [("怠る", "Takoboto", "https://example.com/確認を怠った。")]
+    assert board["again"] == [{"word": "補完", "reading": "ほかん", "meaning": "completion"}]
     assert get(widget.replace("widget", "other")) == (404, None)

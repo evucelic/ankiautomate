@@ -16,7 +16,7 @@ Two words from Anki every morning, one due and one new, each in a passage from t
 
 ## Phone widget
 
-The current streak, five weeks of reviews and the two words of the day.
+The current streak, five weeks of reviews, the two words of the day and words marked Hard.
 
 <img src="docs/widget.png" alt="The phone widget" width="300">
 
