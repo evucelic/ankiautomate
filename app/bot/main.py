@@ -40,6 +40,8 @@ LONGEST_WORD = 20
 SHOWN = 35
 # cards tried before giving up, passages kept per source, days before a word repeats
 TRIES, KEPT, FRESH = 5, 10, 14
+# how many of the due words are ones Hard was pressed on lately
+HARD = 2 / 3
 HEADINGS = dict(today.KINDS)
 # icon and name of each source, in button order
 SOURCES = {"news": ("📰", "News"), "blogs": ("📝", "Blogs")}
@@ -96,18 +98,17 @@ def best(contexts, most):
 
 def pick(snapshot, kind, decks, others):
     """Skips words picked in the last FRESH days while there are others."""
-    found = today.candidates(snapshot, kind, decks)
+    pools = today.POOLS[kind]
+    pools = pools if random.random() < HARD else pools[::-1]
+    every = {pool: today.candidates(snapshot, pool, decks) for pool in pools}
     recent = today.shown(FRESH)
-    found = [item for item in found if item["word"] not in recent] or found
-    by_deck = {}
-    for item in found:
-        by_deck.setdefault(item["deck"], []).append(item)
-    tried = [item for deck in random.sample(list(by_deck), len(by_deck))
-             for item in random.sample(by_deck[deck], len(by_deck[deck]))]
+    fresh = {pool: [item for item in items if item["word"] not in recent] for pool, items in every.items()}
+    found = fresh if any(fresh.values()) else every
+    tried = [item for items in found.values() for item in today.shuffled(items)]
     first = None
     for item in tried[:TRIES]:
         contexts = best(today.ranked(item["word"], media.contexts(item["word"]), others), KEPT)
-        item = {**item, "contexts": contexts, "source": contexts[0].unit if contexts else "", "at": {}}
+        item = {**item, "kind": kind, "contexts": contexts, "source": contexts[0].unit if contexts else "", "at": {}}
         if contexts:
             return item
         first = first or item

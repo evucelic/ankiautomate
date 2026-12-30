@@ -4,9 +4,12 @@ import re
 
 from anki.utils import ids2str
 
+# how often Again, Hard, Good and Easy were pressed on each card
+ANSWERS = "select cid, sum(ease = 1), sum(ease = 2), sum(ease = 3), sum(ease = 4) from revlog group by cid"
 # the search for each kind, most useful first; a new card's due is its place in the queue
 KINDS = {
-    "due": ("prop:due<=1 -is:new -is:suspended introduced:30", "c.lapses desc"),
+    "hard": ("prop:due<=1 -is:new -is:suspended rated:90:2", "(select count() from revlog where cid = c.id and ease = 2) desc"),
+    "due": ("prop:due<=1 -is:new -is:suspended introduced:30 -rated:90:2", "c.id desc"),
     "new": ("is:new -is:suspended", "c.due asc"),
     "recent": ("introduced:14 -is:suspended", "c.id desc"),
 }
@@ -27,7 +30,7 @@ def text(value):
 
 
 def snapshot(col):
-    cards = {}
+    cards, answers = {}, {card: counts for card, *counts in col.db.all(ANSWERS)}
     for kind, (search, order) in KINDS.items():
         found = col.find_cards(search, order=order)
         decks = dict(col.db.all(f"select id, did from cards where id in {ids2str(found)}"))
@@ -38,7 +41,7 @@ def snapshot(col):
                 taken[did] = taken.get(did, 0) + 1
                 kept.append(card)
         cards[kind] = [
-            {"deck": col.decks.name(decks[card]),
+            {"deck": col.decks.name(decks[card]), "answers": answers.get(card, [0] * 4),
              "fields": {name: text(value) for name, value in col.get_card(card).note().items() if text(value)}}
             for card in kept
         ]

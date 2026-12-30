@@ -71,6 +71,18 @@ def test_with_nothing_found_in_use_the_first_card_tried_is_taken(found, monkeypa
     assert (picked["word"], picked["contexts"]) == ("給付", [])
 
 
+@pytest.mark.parametrize("share, word", [(1, "補完"), (0, "給付")])
+def test_a_due_word_comes_from_the_hard_ones_or_the_others(found, monkeypatch, share, word):
+    monkeypatch.setattr(bot, "HARD", share)
+    monkeypatch.setattr(media, "contexts", lambda w: [context(f"{w}を見た。", 3)])
+    marked = {"deck": "N3", "answers": [0, 4, 0, 0], "fields": {"Japanese": "補完"}}
+    snapshot = {"cards": {"hard": [marked], "due": CARDS[2:]}}
+    assert bot.pick(snapshot, "due", None, set())["word"] == word
+    # the other pool when this one has nothing fresh
+    today.save({"words": [{"word": word}]}, found / "2026-12-19.json")
+    assert bot.pick(snapshot, "due", None, set())["word"] == ({"補完", "給付"} - {word}).pop()
+
+
 def test_a_days_file_keeps_the_passage_each_message_shows(found):
     today.save({"words": [word([context("確認を怠った。", 5), context("点検を怠った。", 3)], at={"blogs": 1})]},
                found / "2026-12-19.json")

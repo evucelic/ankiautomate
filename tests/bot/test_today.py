@@ -24,13 +24,13 @@ def test_a_word_loses_its_furigana():
 def test_words_come_from_any_vocabulary_note_type_with_their_deck():
     snapshot = {"synced": 0, "cards": {"due": [CORE, TAKOBOTO]}}
     assert today.candidates(snapshot, "due") == [
-        {"word": "補償", "deck": "Core", "reading": "ほしょう", "meaning": "compensation", "kind": "due"},
-        {"word": "怠る", "deck": "Takoboto", "reading": "おこたる", "meaning": "to neglect", "kind": "due"},
+        {"word": "補償", "deck": "Core", "reading": "ほしょう", "meaning": "compensation", "answers": [0, 0, 0, 0]},
+        {"word": "怠る", "deck": "Takoboto", "reading": "おこたる", "meaning": "to neglect", "answers": [0, 0, 0, 0]},
     ]
 
 
 def test_words_come_from_the_chosen_decks_alone():
-    snapshot = {"synced": 0, "cards": {"due": [CORE, TAKOBOTO], "new": [GRAMMAR]}}
+    snapshot = {"synced": 0, "cards": {"hard": [TAKOBOTO], "due": [CORE, TAKOBOTO], "new": [GRAMMAR]}}
     assert [w["word"] for w in today.candidates(snapshot, "due", ["Takoboto"])] == ["怠る"]
     assert today.decks(snapshot) == ["Core", "Takoboto", "grammar"]
 
@@ -41,7 +41,7 @@ def test_a_kanji_card_and_a_word_seen_already_give_no_word():
 
 
 def test_a_grammar_point_is_found_by_its_longest_literal_part():
-    assert today.entry(GRAMMAR) == {"word": "たとえ", "deck": "grammar", "reading": "たとえ〜ても", "meaning": "even if"}
+    assert today.entry(GRAMMAR) == {"word": "たとえ", "deck": "grammar", "reading": "たとえ〜ても", "meaning": "even if", "answers": [0, 0, 0, 0]}
 
 
 @pytest.mark.parametrize("title, found", [
@@ -59,6 +59,19 @@ def test_words_picked_lately_are_known_from_their_days_files(tmp_path, monkeypat
     for date, word in (("2026-12-01", "補償"), ("2026-12-02", "怠る"), ("2026-12-03", "給付")):
         today.save({"words": [{"word": word}]}, today.FOUND / f"{date}.json")
     assert today.shown(2) == {"怠る", "給付"}
+
+
+def test_a_word_marked_hard_comes_first_more_often_and_never_always():
+    often, never = ({"word": word, "deck": "Core", "answers": [0, hard, 0, 0]} for word, hard in (("補完", 3), ("怠る", 0)))
+    first = sum(today.shuffled([never, often])[0] is often for _ in range(4000))
+    # four to one
+    assert 0.75 < first / 4000 < 0.85
+
+
+def test_a_small_deck_is_as_likely_to_be_first_as_a_big_one():
+    items = [{"word": str(i), "deck": "Big", "answers": [0, 5, 0, 0]} for i in range(9)] + [{"word": "怠る", "deck": "Small", "answers": [0, 0, 0, 0]}]
+    first = sum(today.shuffled(items)[0]["deck"] == "Small" for _ in range(4000))
+    assert 0.45 < first / 4000 < 0.55
 
 
 def test_recent_words_are_matched_by_their_dictionary_form():

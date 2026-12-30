@@ -10,7 +10,7 @@ Type a word or a grammar point, pick the meanings and example sentences, and add
 
 ## Telegram bot
 
-Two words from Anki every morning, one due and one new, each in a passage from the news or a blog. Tap to reveal the reading and meaning, or use the buttons for another passage. Any word sent to the bot comes back in real sentences.
+Two words from Anki every morning, one due and one new, each in a passage from the news or a blog. Tap to reveal the reading and meaning, or use the buttons for another passage. Words marked Hard in Anki come up more often. Any word sent to the bot comes back in real sentences.
 
 <img src="docs/bot.gif" alt="Two words of the day in the Telegram bot" width="460">
 

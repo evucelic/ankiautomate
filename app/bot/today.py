@@ -3,6 +3,7 @@
 import html
 import json
 import math
+import random
 import re
 from dataclasses import asdict
 from pathlib import Path
@@ -20,6 +21,8 @@ FOUND = Path("data/found")
 DECKS = Path("data/decks.json")
 # the kinds of words in a digest and their headings; "recent" is the last two weeks
 KINDS = (("due", "Due"), ("new", "New"))
+# where the words of each kind come from
+POOLS = {"due": ("hard", "due"), "new": ("new",)}
 # a blog without votes counts like 1,000, above most bookmarks, which are often about tech
 UNCOUNTED = 2
 # political posts argue more than they show the word
@@ -90,22 +93,42 @@ def entry(card):
         mapped = note_fields(card)
         word = bare(mapped.get("Vocabulary-Kanji", ""))
         reading, meaning = mapped.get("Vocabulary-Kana", ""), mapped.get("Vocabulary-English", "")
-    return {"word": word, "deck": card["deck"], "reading": reading, "meaning": meaning} if len(word) > 1 else None
+    return {"word": word, "deck": card["deck"], "reading": reading, "meaning": meaning,
+            "answers": card.get("answers", [0] * 4)} if len(word) > 1 else None
 
 
-def candidates(snapshot, kind, decks=None):
+def candidates(snapshot, pool, decks=None):
     """None means every deck."""
     found, seen = [], set()
-    for card in snapshot["cards"].get(kind, []):
+    for card in snapshot["cards"].get(pool, []):
         item = entry(card)
         if item and item["word"] not in seen and (decks is None or card["deck"] in decks):
             seen.add(item["word"])
-            found.append({**item, "kind": kind})
+            found.append(item)
     return found
 
 
 def decks(snapshot):
-    return sorted({item["deck"] for kind, _ in KINDS for item in candidates(snapshot, kind)})
+    return sorted({item["deck"] for pools in POOLS.values() for pool in pools for item in candidates(snapshot, pool)})
+
+
+def weight(item):
+    """One more for each time Hard was pressed."""
+    return 1 + item["answers"][1]
+
+
+def shuffled(items):
+    """One deck after another, each deck as likely to be first. Within a deck, a word comes
+    early the more often Hard was pressed on it.
+    """
+    by_deck = {}
+    for item in items:
+        by_deck.setdefault(item["deck"], []).append(item)
+    return [
+        item for deck in random.sample(list(by_deck), len(by_deck))
+        # weighted order without repeats: Efraimidis and Spirakis, 2006
+        for item in sorted(by_deck[deck], key=lambda item: random.random() ** (1 / weight(item)), reverse=True)
+    ]
 
 
 def shown(days):
