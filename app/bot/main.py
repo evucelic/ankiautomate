@@ -11,11 +11,13 @@ import datetime
 import html
 import json
 import logging
+import math
 import os
 import random
 import threading
 import time
 from dataclasses import asdict
+from fractions import Fraction
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from zoneinfo import ZoneInfo
 
@@ -24,7 +26,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, LinkPreviewOpti
 from telegram.constants import ParseMode
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, MessageHandler, filters
 
-from app.bot import media, reads, sync, today
+from app.bot import cards, media, reads, sync, today
 
 TOKEN = os.environ.get("TELEGRAM_TOKEN", "")
 USER = int(os.environ.get("TELEGRAM_USER") or 0)
@@ -43,7 +45,7 @@ SHOWN = 35
 # cards tried before giving up, passages kept per source, days before a word repeats
 TRIES, KEPT, FRESH = 5, 10, 14
 # how many of the due words are ones Hard was pressed on lately
-HARD = 2 / 3
+HARD = Fraction(2, 3)
 HEADINGS = dict(today.KINDS)
 # icon and name of each source, in button order
 SOURCES = {"news": ("📰", "News"), "blogs": ("📝", "Blogs")}
@@ -78,11 +80,14 @@ def summary(item):
     return {**{k: item[k] for k in ("word", "kind", "deck", "reading", "meaning")}, **(asdict(shown) if shown else {})}
 
 
+def title(item):
+    return f"<b>{html.escape(item['word'])}</b> · <i>{HEADINGS[item['kind']]} · {html.escape(item['deck'])}</i>"
+
+
 def entry(item, others=frozenset()):
     """The word in bold, other studied words underlined, a button per source and one for read."""
     gloss = " · ".join(html.escape(part) for part in (item["reading"], item["meaning"][:60]) if part)
-    head = f"<b>{html.escape(item['word'])}</b> · <i>{HEADINGS[item['kind']]} · {html.escape(item['deck'])}</i>"
-    head += f"\n<tg-spoiler>{gloss}</tg-spoiler>" if gloss else ""
+    head = title(item) + (f"\n<tg-spoiler>{gloss}</tg-spoiler>" if gloss else "")
     shown = current(item)
     if not shown:
         return f"{head}\n\n<i>Not found in use yet.</i>", None
@@ -107,6 +112,15 @@ def best(contexts, most):
     return [c for unit in SOURCES for c in [c for c in contexts if c.unit == unit][:most]]
 
 
+def odds(item, pool, found):
+    """Of each step of the draw, for /why."""
+    shares = {"hard": ("Hard words", str(HARD)), "due": ("Recent words", str(1 - HARD))}
+    share = [shares[pool]] if len(found) > 1 and all(found.values()) else []
+    decks = {other["deck"] for other in found[pool]}
+    weights = sum(today.weight(other) for other in found[pool] if other["deck"] == item["deck"])
+    return [*share, ("deck", f"1/{len(decks)}"), ("word", f"{today.weight(item)}/{weights}")]
+
+
 def pick(snapshot, kind, decks, others):
     """Skips words picked in the last FRESH days while there are others."""
     pools = today.POOLS[kind]
@@ -115,14 +129,16 @@ def pick(snapshot, kind, decks, others):
     recent = today.shown(FRESH)
     fresh = {pool: [item for item in items if item["word"] not in recent] for pool, items in every.items()}
     found = fresh if any(fresh.values()) else every
-    tried = [item for items in found.values() for item in today.shuffled(items)]
-    first = None
-    for item in tried[:TRIES]:
+    tried = [(pool, item) for pool, items in found.items() for item in today.shuffled(items)]
+    first, missed = None, []
+    for pool, item in tried[:TRIES]:
         contexts = best(today.ranked(item["word"], media.contexts(item["word"]), others), KEPT)
-        item = {**item, "kind": kind, "contexts": contexts, "source": contexts[0].unit if contexts else "", "at": {}}
+        item = {**item, "kind": kind, "contexts": contexts, "source": contexts[0].unit if contexts else "", "at": {},
+                "odds": odds(item, pool, found), "missed": missed[:]}
         if contexts:
             return item
         first = first or item
+        missed.append(item["word"])
     return first
 
 
@@ -229,6 +245,32 @@ async def press(update, context):
     await query.answer()
 
 
+def reason(item):
+    """The answers given so far, and the odds of the draw."""
+    answers = " · ".join(f"{name} {n}" for name, n in zip(("Again", "Hard", "Good", "Easy"), item["answers"]) if n)
+    steps = " × ".join(f"{step} {chance}" for step, chance in item["odds"])
+    total = math.prod(Fraction(chance) for _, chance in item["odds"])
+    lines = [title(item), answers or "No answers yet", f"{steps} = {float(total):.1%}"]
+    if item["missed"]:
+        lines.append(f"Skipped, no article: {html.escape('、'.join(item['missed']))}")
+    return "\n".join(lines)
+
+
+METHOD = f"""<b>How words are drawn</b>
+Due: {HARD} pressed Hard in the last 90 days, {1 - HARD} started in the last 30
+New: next in Anki's queue
+Up to {cards.PER_DECK} per deck, none from the last {FRESH} days
+1. Random deck, equal odds
+2. Random word, odds 1 + Hard presses
+3. No article: next word, up to {TRIES} tries"""
+
+
+async def why(update, context):
+    path = latest()
+    reasons = [reason(item) for item in today.load(path)["words"] if "odds" in item] if path else []
+    await update.message.reply_text("\n\n".join([*reasons, METHOD]), **QUIET)
+
+
 def month_page(month):
     """With buttons for the months before and after that have something."""
     months = reads.months()
@@ -316,7 +358,7 @@ async def start(update, context):
         f"Each morning at {HOUR}:00: a due word and a new one from your decks, each in a real passage. "
         "The buttons under a word show another passage from each source, and Read keeps the passage. "
         "/history shows what you read each month, and /history with a word the passages you read for it. "
-        "/decks picks the decks; "
+        "/why says how the last words were picked. /decks picks the decks; "
         "/today picks two other words now. Send any word to see it in use.",
     )
 
@@ -343,8 +385,8 @@ class Widget(BaseHTTPRequestHandler):
 async def setup(application):
     await application.bot.set_chat_menu_button(menu_button=MenuButtonDefault())
     await application.bot.set_my_commands([
-        ("today", "Pick two other words now"), ("history", "What you read, by month"),
-        ("decks", "Choose the decks words come from"), ("start", "What this does"),
+        ("today", "Pick two other words now"), ("why", "How the last words were picked"),
+        ("history", "What you read, by month"), ("decks", "Choose the decks words come from"), ("start", "What this does"),
     ])
 
 
@@ -359,6 +401,7 @@ def main():
     application.add_handler(CommandHandler("start", start, filters=me))
     application.add_handler(CommandHandler("today", now, filters=me))
     application.add_handler(CommandHandler("decks", decks, filters=me))
+    application.add_handler(CommandHandler("why", why, filters=me))
     application.add_handler(CommandHandler("history", history, filters=me))
     application.add_handler(CallbackQueryHandler(toggle, pattern="^deck:"))
     application.add_handler(CallbackQueryHandler(turn, pattern="^month:"))

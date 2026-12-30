@@ -75,7 +75,7 @@ def test_a_word_picked_lately_is_passed_over_and_one_not_found_in_use_tried_afte
 def test_with_nothing_found_in_use_the_first_card_tried_is_taken(found, monkeypatch):
     monkeypatch.setattr(media, "contexts", lambda w: [])
     picked = bot.pick({"cards": {"due": CARDS}}, "due", ["N3"], set())
-    assert (picked["word"], picked["contexts"]) == ("給付", [])
+    assert (picked["word"], picked["contexts"], picked["missed"]) == ("給付", [], [])
 
 
 @pytest.mark.parametrize("share, word", [(1, "補完"), (0, "給付")])
@@ -88,6 +88,21 @@ def test_a_due_word_comes_from_the_hard_ones_or_the_others(found, monkeypatch, s
     # the other pool when this one has nothing fresh
     today.save({"words": [{"word": word}]}, found / "2026-12-19.json")
     assert bot.pick(snapshot, "due", None, set())["word"] == ({"補完", "給付"} - {word}).pop()
+
+
+def test_why_gives_the_answers_the_odds_and_the_words_without_an_article(found, monkeypatch):
+    monkeypatch.setattr(bot.random, "random", lambda: 0)
+    monkeypatch.setattr(today, "shuffled", lambda items: items)
+    monkeypatch.setattr(media, "contexts", lambda w: [context("補完した。", 3)] if w == "補完" else [])
+    marked = [{"deck": deck, "answers": answers, "fields": {"Japanese": w}}
+              for w, deck, answers in (("象徴", "N3", [0, 1, 0, 0]), ("補完", "N3", [0, 2, 40, 0]), ("贔屓", "Core", [0, 8, 0, 0]))]
+    item = bot.pick({"cards": {"hard": marked, "due": CARDS}}, "due", None, set())
+    # 2/3 of 1/2 of 3/5
+    assert bot.reason(item).splitlines()[1:] == [
+        "Hard 2 · Good 40", "Hard words 2/3 × deck 1/2 × word 3/5 = 20.0%", "Skipped, no article: 象徴"]
+    # the only pool with words is certain
+    item = bot.pick({"cards": {"hard": marked}}, "due", None, set())
+    assert bot.reason(item).splitlines()[2] == "deck 1/2 × word 3/5 = 30.0%"
 
 
 def tap(data, user=bot.USER):
