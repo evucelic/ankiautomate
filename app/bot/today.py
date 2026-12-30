@@ -15,7 +15,7 @@ from app.bot.cards import DAYS
 from app.core import furigana, notetypes
 
 SNAPSHOT = Path("data/anki.json")
-# one file a day
+# one file for each list of words, named by its time
 FOUND = Path("data/found")
 # every deck if there is no file
 DECKS = Path("data/decks.json")
@@ -132,7 +132,10 @@ def shuffled(items):
 
 
 def shown(days):
-    return {item["word"] for path in sorted(FOUND.glob("*.json"))[-days:] for item in load(path)["words"]}
+    """Words of the last `days` days that have a list."""
+    paths = sorted(FOUND.glob("*.json"), reverse=True)
+    dates = list(dict.fromkeys(path.stem[:10] for path in paths))[:days]
+    return {item["word"] for path in paths if path.stem[:10] in dates for item in load(path)["words"]}
 
 
 def form(word):

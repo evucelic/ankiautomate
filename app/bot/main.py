@@ -1,6 +1,6 @@
 """Telegram bot: two words every morning, one due and one new, each with a passage from the
-news or a blog. It also looks up any word sent to it. GET /widget on port 8000 is for
-the phone widget and the portfolio site.
+news or a blog. It keeps the passages marked as read, and looks up any word sent to it.
+GET /widget on port 8000 is for the phone widget and the portfolio site.
 
 Environment: TELEGRAM_TOKEN, TELEGRAM_USER (the only user it answers), SYNC_USER1,
 DIGEST_HOUR (8), TIMEZONE (CET).
@@ -24,7 +24,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, LinkPreviewOpti
 from telegram.constants import ParseMode
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, MessageHandler, filters
 
-from app.bot import media, sync, today
+from app.bot import media, reads, sync, today
 
 TOKEN = os.environ.get("TELEGRAM_TOKEN", "")
 USER = int(os.environ.get("TELEGRAM_USER") or 0)
@@ -36,6 +36,8 @@ EVERY = datetime.timedelta(minutes=15)
 STALE = datetime.timedelta(days=2)
 # longer than this is a sentence
 LONGEST_WORD = 20
+# passages of one word that fit in a message
+MOST = 8
 # five weeks
 SHOWN = 35
 # cards tried before giving up, passages kept per source, days before a word repeats
@@ -45,6 +47,7 @@ HARD = 2 / 3
 HEADINGS = dict(today.KINDS)
 # icon and name of each source, in button order
 SOURCES = {"news": ("📰", "News"), "blogs": ("📝", "Blogs")}
+NAMES = {unit: name for unit, (_, name) in SOURCES.items()}
 QUIET = {"parse_mode": ParseMode.HTML, "link_preview_options": LinkPreviewOptions(is_disabled=True)}
 
 
@@ -69,8 +72,14 @@ def current(item):
     return found[item["at"].get(item["source"], 0) % len(found)] if found else None
 
 
+def summary(item):
+    """The word with the passage shown."""
+    shown = current(item)
+    return {**{k: item[k] for k in ("word", "kind", "deck", "reading", "meaning")}, **(asdict(shown) if shown else {})}
+
+
 def entry(item, others=frozenset()):
-    """The word in bold, other studied words underlined, and a button per source."""
+    """The word in bold, other studied words underlined, a button per source and one for read."""
     gloss = " · ".join(html.escape(part) for part in (item["reading"], item["meaning"][:60]) if part)
     head = f"<b>{html.escape(item['word'])}</b> · <i>{HEADINGS[item['kind']]} · {html.escape(item['deck'])}</i>"
     head += f"\n<tg-spoiler>{gloss}</tg-spoiler>" if gloss else ""
@@ -79,11 +88,13 @@ def entry(item, others=frozenset()):
         return f"{head}\n\n<i>Not found in use yet.</i>", None
     units = [c.unit for c in item["contexts"]]
     buttons = [
-        InlineKeyboardButton(f"{'🔁' if unit == item['source'] else icon} {name}", callback_data=unit)
+        InlineKeyboardButton(f"{'🔁' if unit == item['source'] else icon} {name}", callback_data=f"{unit}:{item['id']}")
         for unit, (icon, name) in SOURCES.items()
         if units.count(unit) > (unit == item["source"])
     ]
-    return f"{head}\n\n{passage(item['word'], shown, others)}", InlineKeyboardMarkup([buttons]) if buttons else None
+    read = "✅" if reads.has(summary(item)) else "▫️"
+    buttons.append(InlineKeyboardButton(f"{read} Read", callback_data=f"read:{item['id']}"))
+    return f"{head}\n\n{passage(item['word'], shown, others)}", InlineKeyboardMarkup([buttons])
 
 
 def heading(synced):
@@ -115,11 +126,11 @@ def pick(snapshot, kind, decks, others):
     return first
 
 
-def gather(snapshot):
+def gather(snapshot, name):
     others, decks = today.recent(snapshot), today.load(today.DECKS)
     words = [item for kind, _ in today.KINDS if (item := pick(snapshot, kind, decks, others))]
-    return {"synced": snapshot["synced"], "words": words, "others": sorted(others | {today.form(item["word"]) for item in words}),
-            "messages": {}}
+    return {"synced": snapshot["synced"], "words": [{**item, "id": f"{name}:{i}"} for i, item in enumerate(words)],
+            "others": sorted(others | {today.form(item["word"]) for item in words})}
 
 
 def latest():
@@ -141,10 +152,6 @@ def board(now):
                 "year": {"reviews": [0] * today.DAYS, "added": 0}, "words": []}
     days = today.history(snapshot["stats"], now)
     path = latest()
-    words = [
-        {**{k: item[k] for k in ("word", "kind", "deck", "reading", "meaning")}, **(asdict(current(item)) if current(item) else {})}
-        for item in (day(path)["words"] if path else [])
-    ]
     return {
         "synced": datetime.datetime.fromtimestamp(snapshot["synced"], ZONE).isoformat(),
         "streak": today.streak(days["reviews"]),
@@ -152,7 +159,7 @@ def board(now):
         "added_today": days["added"][-1],
         "days": days["reviews"][-SHOWN:],
         "year": {"reviews": days["reviews"], "added": sum(days["added"])},
-        "words": words,
+        "words": [summary(item) for item in (day(path)["words"] if path else [])],
     }
 
 
@@ -180,17 +187,17 @@ async def send_digest(context):
     if not snapshot:
         await context.bot.send_message(USER, "No cards from Anki yet: sync a device first.")
         return
-    found = await asyncio.to_thread(gather, snapshot)
+    name = f"{datetime.datetime.now(ZONE):%Y-%m-%dT%H%M%S}"
+    found = await asyncio.to_thread(gather, snapshot, name)
     if not found["words"]:
         await context.bot.send_message(USER, "No words in play: nothing due or new in the chosen decks, see /decks.")
         return
+    today.save(found, today.FOUND / f"{name}.json")
     await context.bot.send_message(USER, heading(snapshot["synced"]), **QUIET)
     # no sound, the heading already had one
-    for i, item in enumerate(found["words"]):
+    for item in found["words"]:
         text, keyboard = entry(item, set(found["others"]))
-        message = await context.bot.send_message(USER, text, reply_markup=keyboard, disable_notification=True, **QUIET)
-        found["messages"][str(message.message_id)] = i
-    today.save(found, today.FOUND / f"{datetime.datetime.now(ZONE).date()}.json")
+        await context.bot.send_message(USER, text, reply_markup=keyboard, disable_notification=True, **QUIET)
 
 
 async def now(update, context):
@@ -198,22 +205,63 @@ async def now(update, context):
     await send_digest(context)
 
 
-async def swap(update, context):
-    """The next passage of the same source, or the best of another."""
+async def press(update, context):
+    """The next passage of the same source, the best of another, or the one shown read or unread."""
     query = update.callback_query
-    path = latest()
-    found = day(path) if path and query.from_user.id == USER else None
-    at = found["messages"].get(str(query.message.message_id)) if found else None
-    if at is None:
+    button, _, place = query.data.partition(":")
+    name, _, at = place.partition(":")
+    path = today.FOUND / f"{name}.json"
+    if query.from_user.id != USER or not at or not path.exists():
         await query.answer("That list is old.")
         return
-    item = found["words"][at]
-    if query.data == item["source"]:
-        item["at"][query.data] = item["at"].get(query.data, 0) + 1
-    item["source"] = query.data
-    today.save(found, path)
+    found = day(path)
+    item = found["words"][int(at)]
+    if button == "read":
+        reads.toggle(summary(item), datetime.datetime.now(ZONE).isoformat(timespec="seconds"))
+    else:
+        if button == item["source"]:
+            item["at"][button] = item["at"].get(button, 0) + 1
+        item["source"] = button
+        today.save(found, path)
     text, keyboard = entry(item, set(found["others"]))
-    await query.edit_message_text(text, reply_markup=keyboard, **QUIET)
+    # by id, since the query of an old message comes without the message
+    await context.bot.edit_message_text(text, USER, query.message.message_id, reply_markup=keyboard, **QUIET)
+    await query.answer()
+
+
+def month_page(month):
+    """With buttons for the months before and after that have something."""
+    months = reads.months()
+    at = months.index(month)
+    names = {m: f"{datetime.date.fromisoformat(m + '-01'):%B}" for m in months}
+    near = [(f"‹ {names[m]}", m) for m in months[:at][-1:]] + [(f"{names[m]} ›", m) for m in months[at + 1:][:1]]
+    buttons = [InlineKeyboardButton(label, callback_data=f"month:{m}") for label, m in near]
+    return reads.report(month, NAMES), InlineKeyboardMarkup([buttons]) if buttons else None
+
+
+async def history(update, context):
+    """The latest month, or the passages read for a word."""
+    word = "".join(context.args)
+    if word:
+        found = "\n\n".join(passage(word, c) for c in reads.of(word)[-MOST:])
+        await update.message.reply_text(found or f"{html.escape(word)}: nothing read yet.", **QUIET)
+        return
+    months = reads.months()
+    if not months:
+        await update.message.reply_text("Nothing read yet: tap Read under a passage.")
+        return
+    text, keyboard = month_page(months[-1])
+    await update.message.reply_text(text, reply_markup=keyboard, **QUIET)
+
+
+async def turn(update, context):
+    query = update.callback_query
+    month = query.data.removeprefix("month:")
+    if query.from_user.id != USER or month not in reads.months():
+        await query.answer("Nothing read then.")
+        return
+    text, keyboard = month_page(month)
+    await context.bot.edit_message_text(text, USER, query.message.message_id, reply_markup=keyboard, **QUIET)
     await query.answer()
 
 
@@ -266,7 +314,9 @@ async def look_up(update, context):
 async def start(update, context):
     await update.message.reply_text(
         f"Each morning at {HOUR}:00: a due word and a new one from your decks, each in a real passage. "
-        "The buttons under a word show another passage from each source. /decks picks the decks; "
+        "The buttons under a word show another passage from each source, and Read keeps the passage. "
+        "/history shows what you read each month, and /history with a word the passages you read for it. "
+        "/decks picks the decks; "
         "/today picks two other words now. Send any word to see it in use.",
     )
 
@@ -293,7 +343,8 @@ class Widget(BaseHTTPRequestHandler):
 async def setup(application):
     await application.bot.set_chat_menu_button(menu_button=MenuButtonDefault())
     await application.bot.set_my_commands([
-        ("today", "Pick two other words now"), ("decks", "Choose the decks words come from"), ("start", "What this does"),
+        ("today", "Pick two other words now"), ("history", "What you read, by month"),
+        ("decks", "Choose the decks words come from"), ("start", "What this does"),
     ])
 
 
@@ -308,8 +359,10 @@ def main():
     application.add_handler(CommandHandler("start", start, filters=me))
     application.add_handler(CommandHandler("today", now, filters=me))
     application.add_handler(CommandHandler("decks", decks, filters=me))
+    application.add_handler(CommandHandler("history", history, filters=me))
     application.add_handler(CallbackQueryHandler(toggle, pattern="^deck:"))
-    application.add_handler(CallbackQueryHandler(swap))
+    application.add_handler(CallbackQueryHandler(turn, pattern="^month:"))
+    application.add_handler(CallbackQueryHandler(press))
     application.add_handler(MessageHandler(me & filters.TEXT & ~filters.COMMAND, look_up))
     application.add_handler(MessageHandler(~me, ignore))
     application.job_queue.run_repeating(watch, EVERY, first=0)

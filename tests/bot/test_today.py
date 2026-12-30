@@ -56,9 +56,9 @@ def test_a_grammar_point_drops_its_gaps_alternatives_and_romaji(title, found):
 
 def test_words_picked_lately_are_known_from_their_days_files(tmp_path, monkeypatch):
     monkeypatch.setattr(today, "FOUND", tmp_path / "found")
-    for date, word in (("2026-12-01", "補償"), ("2026-12-02", "怠る"), ("2026-12-03", "給付")):
-        today.save({"words": [{"word": word}]}, today.FOUND / f"{date}.json")
-    assert today.shown(2) == {"怠る", "給付"}
+    for time, word in (("2026-12-01", "補償"), ("2026-12-02", "怠る"), ("2026-12-03T080000", "給付"), ("2026-12-03T190000", "消費")):
+        today.save({"words": [{"word": word}]}, today.FOUND / f"{time}.json")
+    assert today.shown(2) == {"怠る", "給付", "消費"}
 
 
 def test_a_word_marked_hard_comes_first_more_often_and_never_always():

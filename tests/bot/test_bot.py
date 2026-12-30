@@ -1,13 +1,20 @@
+import asyncio
 import json
 import threading
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
+from types import SimpleNamespace
 
 import pytest
 
-from app.bot import main as bot, media, today
+from app.bot import main as bot, media, reads, today
 from app.bot.media import Context
+
+
+@pytest.fixture(autouse=True)
+def read(tmp_path, monkeypatch):
+    monkeypatch.setattr(reads, "READ", tmp_path / "read.json")
 
 
 def context(passage, votes, unit="blogs"):
@@ -16,7 +23,7 @@ def context(passage, votes, unit="blogs"):
 
 def word(contexts, source="blogs", at=None):
     return {"word": "怠る", "kind": "due", "deck": "Takoboto", "reading": "おこたる", "meaning": "to neglect",
-            "contexts": contexts, "source": source, "at": at or {}}
+            "contexts": contexts, "source": source, "at": at or {}, "id": "2026-12-19T080000:0"}
 
 
 def test_a_words_message_hides_its_gloss_on_a_line_of_its_own_above_the_dated_passage():
@@ -26,16 +33,16 @@ def test_a_words_message_hides_its_gloss_on_a_line_of_its_own_above_the_dated_pa
         "<blockquote>点検を<b>怠っ</b>た。</blockquote>\n"
         '<a href="https://example.com/点検を怠った。">note</a> · ♥3 · 3 Dec 2026'
     )
-    assert [[b.text for b in row] for row in keyboard.inline_keyboard] == [["🔁 Blogs"]]
+    assert [[b.text for b in row] for row in keyboard.inline_keyboard] == [["🔁 Blogs", "▫️ Read"]]
 
 
 def test_each_other_source_gets_a_button_and_the_one_shown_only_while_it_has_another():
     one_each = word([context("確認を怠った。", None, "news"), context("点検を怠った。", 3)], source="news")
     _, keyboard = bot.entry(one_each)
-    assert [b.callback_data for b in keyboard.inline_keyboard[0]] == ["blogs"]
+    assert [b.callback_data for b in keyboard.inline_keyboard[0]] == ["blogs:2026-12-19T080000:0", "read:2026-12-19T080000:0"]
     two_news = word([*one_each["contexts"], context("報告を怠った。", None, "news")], source="news")
     _, keyboard = bot.entry(two_news)
-    assert [b.text for b in keyboard.inline_keyboard[0]] == ["🔁 News", "📝 Blogs"]
+    assert [b.text for b in keyboard.inline_keyboard[0]] == ["🔁 News", "📝 Blogs", "▫️ Read"]
 
 
 def test_a_word_not_found_in_use_has_no_button():
@@ -81,6 +88,52 @@ def test_a_due_word_comes_from_the_hard_ones_or_the_others(found, monkeypatch, s
     # the other pool when this one has nothing fresh
     today.save({"words": [{"word": word}]}, found / "2026-12-19.json")
     assert bot.pick(snapshot, "due", None, set())["word"] == ({"補完", "給付"} - {word}).pop()
+
+
+def tap(data, user=bot.USER):
+    """What the bot then shows, or answers."""
+    out = []
+
+    async def answer(text=None):
+        out.append(text)
+
+    async def edit_message_text(text, *_, reply_markup, **__):
+        out.append([b.text for b in reply_markup.inline_keyboard[0]])
+
+    query = SimpleNamespace(data=data, from_user=SimpleNamespace(id=user), message=SimpleNamespace(message_id=1), answer=answer)
+    handler = bot.turn if data.startswith("month:") else bot.press
+    asyncio.run(handler(SimpleNamespace(callback_query=query), SimpleNamespace(bot=SimpleNamespace(edit_message_text=edit_message_text))))
+    return out[0]
+
+
+def test_read_keeps_the_passage_shown_and_a_second_tap_takes_it_out_on_an_older_list_too(found):
+    today.save({"words": [word([context("確認を怠った。", 5), context("点検を怠った。", 3)])], "others": []}, found / "2026-12-19T080000.json")
+    today.save({"words": []}, found / "2026-12-20T080000.json")
+    assert tap("read:2026-12-19T080000:0") == ["🔁 Blogs", "✅ Read"]
+    assert [(e["word"], e["passage"]) for e in reads.load()] == [("怠る", "確認を怠った。")]
+    assert tap("blogs:2026-12-19T080000:0") == ["🔁 Blogs", "▫️ Read"]
+    assert tap("blogs:2026-12-19T080000:0") == ["🔁 Blogs", "✅ Read"]
+    assert tap("read:2026-12-19T080000:0") == ["🔁 Blogs", "▫️ Read"]
+    assert reads.load() == []
+
+
+@pytest.mark.parametrize("data, user", [("read:2026-12-19T080000:0", bot.USER + 1), ("read:2026-12-01T080000:0", bot.USER), ("news", bot.USER)])
+def test_a_stranger_or_a_button_without_its_list_changes_nothing(found, data, user):
+    today.save({"words": [word([context("確認を怠った。", 5)])], "others": []}, found / "2026-12-19T080000.json")
+    assert tap(data, user) == "That list is old."
+    assert reads.load() == []
+
+
+def test_a_months_history_has_its_totals_the_latest_first_and_the_months_around_it(monkeypatch):
+    monkeypatch.setattr(reads, "LISTED", 2)
+    for i, (when, unit) in enumerate((("2026-10-02", "news"), ("2026-12-01", "news"), ("2026-12-02", "blogs"), ("2026-12-30", "news"), ("2027-01-01", "news"))):
+        reads.toggle(bot.summary(word([context(f"{i}", 5, unit)], source=unit)), f"{when}T08:00:00+01:00")
+    text, keyboard = bot.month_page("2026-12")
+    assert text == (
+        "<b>December 2026</b>\n<i>3 read · News 2, Blogs 1</i>\n\n"
+        '30 · 怠る · <a href="https://example.com/3">note</a>\n2 · 怠る · <a href="https://example.com/2">note</a>\n<i>and 1 earlier</i>')
+    assert [(b.text, b.callback_data) for b in keyboard.inline_keyboard[0]] == [("‹ October", "month:2026-10"), ("January ›", "month:2027-01")]
+    assert tap("month:2026-10") == ["December ›"]
 
 
 def test_a_days_file_keeps_the_passage_each_message_shows(found):
